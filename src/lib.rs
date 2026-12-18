@@ -1,0 +1,33 @@
+use pyo3::prelude::*;
+
+mod cadence;
+mod classical;
+mod demographics;
+mod ngrams;
+mod retrieval;
+mod skeleton;
+mod vert;
+
+#[pymodule]
+fn stylo_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<skeleton::RustSkeletonTokenizer>()?;
+    m.add_function(wrap_pyfunction!(vert::parse_vert_to_text, m)?)?;
+    m.add_function(wrap_pyfunction!(vert::parse_vert_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(cadence::compute_mattr, m)?)?;
+    m.add_function(wrap_pyfunction!(cadence::compute_cadence_stats, m)?)?;
+    m.add_function(wrap_pyfunction!(ngrams::extract_fixed_vocab_counts, m)?)?;
+    m.add_function(wrap_pyfunction!(retrieval::symz_topk, m)?)?;
+    m.add_function(wrap_pyfunction!(retrieval::csls_topk, m)?)?;
+    m.add_function(wrap_pyfunction!(demographics::extract_gender_v2_streams, m)?)?;
+    m.add_function(wrap_pyfunction!(demographics::extract_gender_v2_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(demographics::extract_region_streams, m)?)?;
+    m.add_function(wrap_pyfunction!(demographics::extract_region_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(demographics::extract_age_streams, m)?)?;
+    m.add_function(wrap_pyfunction!(demographics::extract_age_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(classical::zscore_by_corpus, m)?)?;
+    m.add_function(wrap_pyfunction!(classical::rank_probit_transform, m)?)?;
+    m.add_function(wrap_pyfunction!(classical::classical_similarity_matrix, m)?)?;
+    m.add_function(wrap_pyfunction!(classical::general_impostors_matrix, m)?)?;
+    m.add_function(wrap_pyfunction!(classical::symz_matrix, m)?)?;
+    Ok(())
+}

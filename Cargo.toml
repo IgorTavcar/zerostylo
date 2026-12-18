@@ -1,0 +1,19 @@
+[package]
+name = "stylo"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "stylo_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+ahash = "0.8"
+numpy = "0.24"
+pyo3 = { version = "0.24", features = ["extension-module", "abi3-py310"] }
+rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
