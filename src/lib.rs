@@ -3,9 +3,12 @@ use pyo3::prelude::*;
 mod cadence;
 mod classical;
 mod demographics;
+mod features_v2;
 mod ngrams;
 mod retrieval;
 mod skeleton;
+mod spectrogram;
+mod tfidf;
 mod vert;
 
 #[pymodule]
@@ -29,5 +32,12 @@ fn stylo_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(classical::classical_similarity_matrix, m)?)?;
     m.add_function(wrap_pyfunction!(classical::general_impostors_matrix, m)?)?;
     m.add_function(wrap_pyfunction!(classical::symz_matrix, m)?)?;
+    m.add_function(wrap_pyfunction!(features_v2::extract_features_v2_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(spectrogram::extract_spectrogram_soft_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(spectrogram::extract_spectrogram_3scale_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(tfidf::fit_tfidf_vocab_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(tfidf::transform_tfidf_batch_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(tfidf::fit_standard_scaler_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(tfidf::standardize_clip_l2_rs, m)?)?;
     Ok(())
 }
