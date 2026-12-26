@@ -5,6 +5,7 @@ mod classical;
 mod demographics;
 mod features_v2;
 mod ngrams;
+mod prosody;
 mod reddit;
 mod reddit_en;
 mod retrieval;
@@ -23,6 +24,8 @@ fn stylo_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cadence::compute_mattr, m)?)?;
     m.add_function(wrap_pyfunction!(cadence::compute_cadence_stats, m)?)?;
     m.add_function(wrap_pyfunction!(ngrams::extract_fixed_vocab_counts, m)?)?;
+    m.add_function(wrap_pyfunction!(prosody::extract_prosodic_features, m)?)?;
+    m.add_function(wrap_pyfunction!(prosody::extract_prosodic_batch, m)?)?;
     m.add_function(wrap_pyfunction!(reddit::clean_reddit_comment_rs, m)?)?;
     m.add_function(wrap_pyfunction!(reddit::clean_reddit_comments_batch_rs, m)?)?;
     m.add_function(wrap_pyfunction!(reddit_en::clean_reddit_en_comment_rs, m)?)?;
