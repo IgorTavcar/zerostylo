@@ -1,5 +1,6 @@
 use pyo3::prelude::*;
 
+mod ai_distill;
 mod cadence;
 mod classical;
 mod demographics;
@@ -24,6 +25,7 @@ fn stylo_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cadence::compute_mattr, m)?)?;
     m.add_function(wrap_pyfunction!(cadence::compute_cadence_stats, m)?)?;
     m.add_function(wrap_pyfunction!(ngrams::extract_fixed_vocab_counts, m)?)?;
+    m.add_function(wrap_pyfunction!(ai_distill::extract_ai_distill_batch, m)?)?;
     m.add_function(wrap_pyfunction!(prosody::extract_prosodic_features, m)?)?;
     m.add_function(wrap_pyfunction!(prosody::extract_prosodic_batch, m)?)?;
     m.add_function(wrap_pyfunction!(reddit::clean_reddit_comment_rs, m)?)?;
