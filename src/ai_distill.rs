@@ -23,12 +23,13 @@
 //!     + 14 punctuation-anchored syntactic boundary ratios (14d)
 
 use ahash::AHashMap;
-use numpy::{PyArray2, PyArrayMethods};
+use numpy::PyArray2;
 use pyo3::prelude::*;
 use rayon::prelude::*;
 
 pub const N_TRACK_A: usize = 278;
 pub const N_TRACK_B_EN: usize = 173;
+pub const N_SHUFFLE_EXCESS: usize = 30;
 
 #[inline]
 fn is_zws(c: char) -> bool {
@@ -1531,4 +1532,258 @@ pub fn extract_ai_distill_batch<'py>(
     )
     .expect("track_b PyArray2");
     (arr_a, arr_b)
+}
+
+#[inline]
+fn xorshift64(state: &mut u64) -> u64 {
+    let mut x = *state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *state = x;
+    x
+}
+
+#[inline]
+fn shuffle_u8(seq: &mut [u8], state: &mut u64) {
+    let n = seq.len();
+    for i in (1..n).rev() {
+        let j = (xorshift64(state) as usize) % (i + 1);
+        seq.swap(i, j);
+    }
+}
+
+#[inline]
+fn shuffle_usize(seq: &mut [usize], state: &mut u64) {
+    let n = seq.len();
+    for i in (1..n).rev() {
+        let j = (xorshift64(state) as usize) % (i + 1);
+        seq.swap(i, j);
+    }
+}
+
+fn m1_m2_gap_u8(seq: &[u8]) -> (f64, f64, f64, f64) {
+    let n = seq.len();
+    if n < 3 {
+        return (0.0, 0.0, 0.0, 0.0);
+    }
+    let mut cnt: AHashMap<u8, usize> = AHashMap::new();
+    for &x in seq {
+        *cnt.entry(x).or_insert(0) += 1;
+    }
+    let mut bg: AHashMap<(u8, u8), usize> = AHashMap::new();
+    for i in 0..(n - 1) {
+        *bg.entry((seq[i], seq[i + 1])).or_insert(0) += 1;
+    }
+    let m1: Vec<f64> = (0..(n - 1))
+        .map(|i| -((bg[&(seq[i], seq[i + 1])] as f64) / (cnt[&seq[i]] as f64)).ln())
+        .collect();
+    let (m1_mean, m1_std) = mean_std(&m1);
+    let mut tg: AHashMap<(u8, u8, u8), usize> = AHashMap::new();
+    for i in 0..(n - 2) {
+        *tg.entry((seq[i], seq[i + 1], seq[i + 2])).or_insert(0) += 1;
+    }
+    let m2_mean = (0..(n - 2))
+        .map(|i| -((tg[&(seq[i], seq[i + 1], seq[i + 2])] as f64) / (bg[&(seq[i], seq[i + 1])] as f64)).ln())
+        .sum::<f64>()
+        / (n - 2) as f64;
+    let mut last_pos: AHashMap<u8, usize> = AHashMap::new();
+    let mut gaps: Vec<f64> = Vec::new();
+    for (i, &x) in seq.iter().enumerate() {
+        if let Some(&lp) = last_pos.get(&x) {
+            gaps.push((i - lp) as f64);
+        }
+        last_pos.insert(x, i);
+    }
+    let gcv = if !gaps.is_empty() {
+        let (gm, gs) = mean_std(&gaps);
+        gs / (gm + 1e-6)
+    } else {
+        0.0
+    };
+    (m1_mean, m1_std, m2_mean, gcv)
+}
+
+fn stream_excess(seq: &[u8], full5: bool, n_shuffles: usize, rng: &mut u64, out: &mut Vec<f64>) {
+    let k_dim = if full5 { 5 } else { 3 };
+    if seq.len() < 6 || n_shuffles == 0 {
+        out.extend(std::iter::repeat(0.0).take(k_dim * 2));
+        return;
+    }
+    let (rm1, rm1s, rm2, rgcv) = m1_m2_gap_u8(seq);
+    let rlz = lz78_ratio(seq);
+    let real = if full5 {
+        vec![rm1, rm1s, rm2, rlz, rgcv]
+    } else {
+        vec![rm1, rm2, rlz]
+    };
+    let mut buf = seq.to_vec();
+    let mut sums = vec![0.0f64; k_dim];
+    let mut sqs = vec![0.0f64; k_dim];
+    for _ in 0..n_shuffles {
+        shuffle_u8(&mut buf, rng);
+        let (sm1, sm1s, sm2, sgcv) = m1_m2_gap_u8(&buf);
+        let slz = lz78_ratio(&buf);
+        let sv = if full5 {
+            [sm1, sm1s, sm2, slz, sgcv]
+        } else {
+            [sm1, sm2, slz, 0.0, 0.0]
+        };
+        for j in 0..k_dim {
+            sums[j] += sv[j];
+            sqs[j] += sv[j] * sv[j];
+        }
+    }
+    let inv = 1.0 / n_shuffles as f64;
+    for j in 0..k_dim {
+        let mu = sums[j] * inv;
+        let var = (sqs[j] * inv - mu * mu).max(0.0);
+        let sd = var.sqrt() + 1e-4;
+        let diff = real[j] - mu;
+        out.push(diff);
+        out.push((diff / sd).clamp(-8.0, 8.0));
+    }
+}
+
+fn extract_shuffle_one(text: &str, max_sents: usize, n_shuffles: usize) -> [f32; N_SHUFFLE_EXCESS] {
+    let mut out32 = [0.0f32; N_SHUFFLE_EXCESS];
+    if text.is_empty() || n_shuffles == 0 {
+        return out32;
+    }
+    let cleaned: String = text.chars().filter(|&c| !is_zws(c)).collect();
+    let raw_sents = split_sentences(&cleaned, max_sents);
+
+    let mut wlen_s: Vec<u8> = Vec::new();
+    let mut shape_s: Vec<u8> = Vec::new();
+    let mut syl_s: Vec<u8> = Vec::new();
+    let mut sent_vecs: Vec<[f64; 14]> = Vec::new();
+    let mut slen_arr: Vec<f64> = Vec::new();
+
+    for s in raw_sents {
+        let toks = tokenize_sentence(s);
+        let nw = toks.iter().filter(|t| t.kind == TokKind::Word).count();
+        if nw < 3 {
+            continue;
+        }
+        let mut svec = [0.0f64; 14];
+        for (ti, t) in toks.iter().enumerate() {
+            match t.kind {
+                TokKind::Word => {
+                    let wl = t.char_len;
+                    wlen_s.push(wl.min(8) as u8);
+                    syl_s.push(count_vowel_clusters(t.raw).min(4) as u8);
+                    if t.is_upper {
+                        shape_s.push(4);
+                    } else if t.is_initcap {
+                        shape_s.push(3);
+                        if ti > 0 { svec[11] += 1.0; }
+                    } else if wl <= 3 {
+                        shape_s.push(0);
+                    } else if wl <= 7 {
+                        shape_s.push(1);
+                    } else {
+                        shape_s.push(2);
+                    }
+                    svec[wl.min(8) - 1] += 1.0;
+                }
+                TokKind::Digit => {
+                    wlen_s.push(9);
+                    shape_s.push(5);
+                    svec[12] += 1.0;
+                }
+                TokKind::Punct => {
+                    if t.raw == "," {
+                        wlen_s.push(10); shape_s.push(6); syl_s.push(5); svec[8] += 1.0;
+                    } else if matches!(t.raw, "." | "!" | "?" | "…") {
+                        wlen_s.push(11); shape_s.push(7); syl_s.push(6); svec[9] += 1.0;
+                    } else {
+                        wlen_s.push(12); shape_s.push(8); syl_s.push(7); svec[10] += 1.0;
+                        if matches!(t.raw, "\"" | "“" | "”") { svec[13] += 1.0; }
+                    }
+                }
+            }
+        }
+        sent_vecs.push(svec);
+        slen_arr.push(nw as f64);
+    }
+
+    let mut out = Vec::with_capacity(N_SHUFFLE_EXCESS);
+    let mut rng: u64 = 0x9E37_79B9_7F4A_7C15u64 ^ 42u64;
+    stream_excess(&wlen_s, true, n_shuffles, &mut rng, &mut out);
+    stream_excess(&shape_s, true, n_shuffles, &mut rng, &mut out);
+    stream_excess(&syl_s, false, n_shuffles, &mut rng, &mut out);
+
+    let n_s = sent_vecs.len();
+    if n_s >= 4 {
+        let normed: Vec<[f64; 14]> = sent_vecs
+            .iter()
+            .map(|sv| {
+                let nrm = sv.iter().map(|x| x * x).sum::<f64>().sqrt();
+                let inv = if nrm > 1e-12 { 1.0 / nrm } else { 0.0 };
+                let mut o = [0.0; 14];
+                for j in 0..14 { o[j] = sv[j] * inv; }
+                o
+            })
+            .collect();
+        let dot = |i: usize, j: usize| -> f64 {
+            let mut d = 0.0;
+            for k in 0..14 { d += normed[i][k] * normed[j][k]; }
+            d
+        };
+        let r_adj = (0..(n_s - 1)).map(|i| dot(i, i + 1)).sum::<f64>() / (n_s - 1) as f64;
+        let (sl_m, sl_sd) = mean_std(&slen_arr);
+        let var = sl_sd * sl_sd;
+        let xc: Vec<f64> = slen_arr.iter().map(|&x| x - sl_m).collect();
+        let r_l1 = if var > 1e-12 {
+            (0..(n_s - 1)).map(|i| xc[i] * xc[i + 1]).sum::<f64>() / ((n_s - 1) as f64 * var)
+        } else {
+            0.0
+        };
+        let mut idx: Vec<usize> = (0..n_s).collect();
+        let mut sa_s = 0.0; let mut sa_q = 0.0;
+        let mut sl_s = 0.0; let mut sl_q = 0.0;
+        for _ in 0..n_shuffles {
+            shuffle_usize(&mut idx, &mut rng);
+            let a = (0..(n_s - 1)).map(|i| dot(idx[i], idx[i + 1])).sum::<f64>() / (n_s - 1) as f64;
+            let l = if var > 1e-12 {
+                (0..(n_s - 1)).map(|i| xc[idx[i]] * xc[idx[i + 1]]).sum::<f64>() / ((n_s - 1) as f64 * var)
+            } else {
+                0.0
+            };
+            sa_s += a; sa_q += a * a;
+            sl_s += l; sl_q += l * l;
+        }
+        let inv = 1.0 / n_shuffles as f64;
+        let amu = sa_s * inv;
+        let asd = (sa_q * inv - amu * amu).max(0.0).sqrt() + 1e-4;
+        let lmu = sl_s * inv;
+        let lsd = (sl_q * inv - lmu * lmu).max(0.0).sqrt() + 1e-4;
+        out.extend_from_slice(&[
+            r_adj - amu, ((r_adj - amu) / asd).clamp(-8.0, 8.0),
+            r_l1 - lmu, ((r_l1 - lmu) / lsd).clamp(-8.0, 8.0),
+        ]);
+    } else {
+        out.extend_from_slice(&[0.0; 4]);
+    }
+    debug_assert_eq!(out.len(), N_SHUFFLE_EXCESS);
+    push_finite(&mut out32, &out);
+    out32
+}
+
+#[pyfunction]
+#[pyo3(signature = (texts, max_sents = 200, n_shuffles = 5))]
+pub fn extract_shuffle_excess_batch<'py>(
+    py: Python<'py>,
+    texts: Vec<String>,
+    max_sents: usize,
+    n_shuffles: usize,
+) -> Bound<'py, PyArray2<f32>> {
+    let results: Vec<[f32; N_SHUFFLE_EXCESS]> = py.allow_threads(|| {
+        texts
+            .par_iter()
+            .map(|t| extract_shuffle_one(t.as_str(), max_sents, n_shuffles))
+            .collect()
+    });
+    let rows: Vec<Vec<f32>> = results.iter().map(|r| r.to_vec()).collect();
+    PyArray2::from_vec2(py, &rows).expect("shuffle_excess PyArray2")
 }
