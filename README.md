@@ -38,6 +38,11 @@ en_fw = zerostylo.load_vocab("en_fw")
 sl_tier2 = zerostylo.load_vocab("sl_tier2")
 ```
 
+> **Which built-in English vocabulary?**
+> - `"en_fw"` (`313` words) — best for **short texts (`< 300` words)**.
+> - `"en_skeleton_1k"` (`1,618` entries) — **recommended default for essays, articles, and books (`>= 500` words)**; same extraction speed, substantially stronger discrimination.
+> - `"en_skeleton_8k"` (`7,982` entries) — best for large-scale or high-precision literary/editorial attribution.
+
 ### 2. Zero-Training Authorship Attribution (`SymZ` / `CSLS` / Classical Delta)
 
 ```python
@@ -99,7 +104,7 @@ import zerostylo
 # Normalize Markdown/RST documents before feature extraction
 clean = zerostylo.normalize_structured_text(markdown_doc)
 
-# track_a: 278d strictly language-agnostic (zero words)
+# track_a: 278d strictly language-agnostic (zero words) — strong for BOTH AI detection and zero-word authorship attribution
 # track_b_en: 173d static English closed-class + morph skeleton
 track_a, track_b_en = zerostylo.extract_ai_distill_batch([clean])
 a_names, b_names = zerostylo.ai_distill_feature_names()
