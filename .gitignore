@@ -1,4 +1,5 @@
 /target
+/_gitignored_
 .idea/
 __pycache__/
 *.py[cod]
