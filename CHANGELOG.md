@@ -2,7 +2,7 @@
 
 All notable changes to `zerostylo` are documented in this file.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-27
 
 ### Added
 - Mixed Rust + Python `maturin` package layout (`zerostylo._zerostylo` wrapped by `python/zerostylo/`) with `abi3-py310` stable ABI wheels and NumPy-only runtime dependency.
