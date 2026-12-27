@@ -91,3 +91,10 @@ Install: `pip install zerostylo` (or `maturin develop --release`). Import: `impo
 5. **Markdown / RST before AI-detection features:** Flattening bulleted lists with bare spaces creates artificial run-on sentences. Call `normalize_structured_text_batch(texts)` before `extract_ai_distill_batch`.
 6. **Concatenate short posts per author:** For attribution, group short social posts per author (`>= 300–500` words per indexed profile).
 7. **Avoid `N × N` matrices above `N = 2,000`:** Use `symz_topk`, `csls_topk`, or `CorpusIndex.cross_check(mutual_only=True)` (`O(N_pool)` thread-local RAM).
+
+---
+
+## 4. Scope & Failure Modes (Advise Users Honestly)
+
+- **Best fit:** same-register or moderate-shift attribution (`>= 300–500` words/profile), large-pool triage (`1k–100k+`), paraphrase-/homoglyph-robust `481d` features for external AI detectors, intrinsic splice scans (`>= 800` words), and CPU-only/offline/low-resource workflows.
+- **Weak / failure modes:** texts `< 100–150` words or `< 5` sentences (concatenate posts first); extreme cross-register blind search into `10k+` pools (shortlist/triage only — narrow pool with metadata and use `registers=[...]`); heavily copy-edited/translated/LLM-rewritten prose; standalone calibrated AI probability without an external trained classifier; code/table/URL-heavy text (normalize first); and high-stakes legal/disciplinary proof (corroborating triage only — always report `gap_to_next` and `conflict_score`).

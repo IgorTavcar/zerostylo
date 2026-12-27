@@ -231,6 +231,23 @@ Measured on full multi-thousand-document research corpora:
 
 Legacy `Rust*` and `*_rs` names remain exported at top level for backward compatibility.
 
+## When to Use `zerostylo` (and Where It Struggles)
+
+### Where It Excels
+- **Same-register or moderate-shift authorship attribution (`>= 300–500` words/profile):** books, essays, columns, parliamentary speeches, forum/Reddit histories, and cross-platform social aliases.
+- **Large-scale multi-author triage (`1k–100k+` accounts):** streaming `SymZ`/`CSLS` + Mutual-#1 + Conflict Score `C` runs on CPU in milliseconds with `O(N_pool)` RAM.
+- **Paraphrase- & homoglyph-robust AI-detection features:** `481d` (`track_a + track_b_en + shuffle_excess`) paired with a lightweight external `LightGBM` / `LogReg` classifier generalizes strongly across unseen LLMs, paraphrases, and homoglyph/ZWS attacks.
+- **Intrinsic style-shift & splice scanning:** sliding-window medoid shift and exact Unicode sentence-outlier spans (`extract_sentence_frames` + `explain_outliers`) on longer documents (`>= 800` words).
+- **CPU-only, offline, privacy-sensitive, or low-resource language workflows:** zero GPUs, zero cloud calls, zero POS taggers/lemmatizers/pretrained LMs.
+
+### Where It Will Likely Struggle or Fail *(with qualifications)*
+- **Very short texts (`< 100–150` words or `< 5` sentences):** feature variance dominates and prosody returns zeros below `min_sents=5`. *Mitigation:* concatenate multiple posts per author (`>= 300–500` words) whenever possible.
+- **Extreme cross-register jumps into large blind pools** *(e.g., heavily edited academic thesis vs. 20,000 casual social accounts)*: produces a **shortlist** (`Top-200/300`), not reliable top-1 identification. *Mitigation:* narrow the pool with metadata first and use `registers=[...]` per-register Z-scoring.
+- **Heavily copy-edited, translated, or LLM-rewritten prose:** aggressive rewriting flattens individual rhythm and closed-class preferences. *Mitigation:* post-edited translation / translationese requires dedicated paired training data.
+- **Standalone calibrated AI probability out of the box:** `zerostylo` is **model-free** — the built-in windowed example detects *within-document* regularity shifts, not calibrated global AI probability on a short standalone snippet. *Mitigation:* fit an external `LightGBM`/`LogReg` on `481d` features and calibrate FPR on known human texts from your target domain.
+- **Code-heavy, tabular, or URL-only text:** minimal natural-language syntax. *Mitigation:* run `normalize_structured_text` or `clean_reddit_*` first.
+- **High-stakes legal / disciplinary / unmasking proof:** stylometry is **triage and corroborating evidence**, never standalone proof. Always inspect `gap_to_next`, `Conflict Score C`, and independent evidence.
+
 ## Development & Testing
 
 ```bash
