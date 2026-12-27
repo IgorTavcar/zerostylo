@@ -119,6 +119,7 @@ Self-contained scripts using synthetic English & Slovenian samples in `examples/
 | `examples/03_ai_features_and_normalization.py` | `normalize_structured_text`, `track_a`/`track_b_en`/`shuffle_excess`, homoglyph + ZWS defense |
 | `examples/04_benchmark_throughput.py` | Reproducible local CPU throughput benchmark (`--quick` for CI) |
 | `examples/05_spectrogram_and_plots.py` | Regenerates all README showcase PNGs in `assets/` (optional `matplotlib`) |
+| `examples/06_corpus_index_and_crosscheck.py` | `CorpusIndex` persistence, one-to-many search & Mutual-#1 alias cross-check |
 
 ```bash
 python examples/01_authorship_attribution.py
@@ -126,7 +127,43 @@ python examples/02_explainability_and_outliers.py
 python examples/03_ai_features_and_normalization.py
 python examples/04_benchmark_throughput.py
 python examples/05_spectrogram_and_plots.py
+python examples/06_corpus_index_and_crosscheck.py
 ```
+
+## Multi-Author Indexing & Cross-Checking (`CorpusIndex`)
+
+When you have hundreds or tens of thousands of documents from many authors, build a compact, pickle-free `CorpusIndex` (`vectors.npy` in `float16`, `scaler.npz`, `meta.json`):
+
+```python
+import zerostylo
+
+# Build & persist once
+index = zerostylo.CorpusIndex.from_texts(
+    texts, ids, vocab="en_fw", include_prosody=True, lang_agnostic=True
+)
+index.save("my_index")
+
+# Reload anytime in milliseconds
+index = zerostylo.CorpusIndex.load("my_index")
+
+# Workflow A — One-to-Many: "Who in the pool wrote this?"
+hits = index.query_text(unknown_text, top_k=10, method="symz")
+print(index.explain(unknown_text, hits[0].id, top_k=10).to_markdown())
+
+# Workflow B — Many-to-Many: find duplicate / alias authors (no N×N matrix!)
+pairs = index.cross_check(top_k=10, min_score=2.0, mutual_only=True)
+for p in pairs:
+    print(f"{p.id_a} <-> {p.id_b} | SymZ={p.score:.2f} | Conflict C={p.conflict_score:.2f}")
+
+# Workflow C — Cross-Register: pass registers=[...] to Z-score each register separately
+xreg_index = zerostylo.CorpusIndex.from_texts(texts, ids, registers=registers)
+```
+
+### Practical Rules of Thumb
+1. **Concatenate short posts per author** (aim for `>= 300–500` words per indexed profile; 20-word posts are noisy).
+2. **Never trust raw cosine alone** — use `SymZ` or `CSLS` to suppress hub documents, and check `gap_to_next` over `#2`.
+3. **Prioritize Mutual-#1 + low Conflict `C`** — a pair where A's `#1` is B *and* B's `#1` is A with `Conflict C` near `1.0` is far stronger than a one-sided match.
+4. **Treat shortlists as triage, not proof** — especially across strongly different registers or short texts.
 
 ## Throughput Benchmarks
 
@@ -184,6 +221,7 @@ Measured on full multi-thousand-document research corpora:
 | Demographics (SL) | `extract_gender_v2_*`, `extract_region_*`, `extract_age_*` |
 | Built-in vocabs | `list_vocabs`, `load_vocab`, `vocab_path` |
 | Explainability | `compute_conflict_score`, `describe_feature`, `explain_pair`, `explain_outliers` |
+| Indexing & cross-check | `CorpusIndex`, `QueryHit`, `CrossCheckPair` |
 
 Legacy `Rust*` and `*_rs` names remain exported at top level for backward compatibility.
 

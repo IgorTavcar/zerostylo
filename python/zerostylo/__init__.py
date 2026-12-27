@@ -58,6 +58,7 @@ from zerostylo.explain import (
     explain_outliers,
     explain_pair,
 )
+from zerostylo.index import CorpusIndex, CrossCheckPair, QueryHit
 from zerostylo.vocabs import list_vocabs, load_vocab, vocab_path
 
 # Clean public aliases (legacy *_rs and Rust* names remain exported above for backward compatibility)
@@ -154,4 +155,8 @@ __all__ = [
     "describe_feature",
     "explain_pair",
     "explain_outliers",
+    # Corpus index & cross-checking
+    "CorpusIndex",
+    "QueryHit",
+    "CrossCheckPair",
 ]

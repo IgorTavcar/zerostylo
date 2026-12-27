@@ -55,3 +55,10 @@ def test_example_05_plots_quick(tmp_path: Path):
     ):
         assert (tmp_path / name).exists()
         assert (tmp_path / name).stat().st_size > 10_000
+
+
+def test_example_06_corpus_index():
+    out = _run_example("06_corpus_index_and_crosscheck.py")
+    assert "Workflow A: One-to-Many Query" in out
+    assert "Workflow B: Many-to-Many Alias Cross-Check" in out
+    assert "Mutual-#1 pairs found: 3" in out
