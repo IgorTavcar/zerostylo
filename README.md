@@ -10,18 +10,25 @@ Fast, **model-free**, **zero-NLP** stylometry primitives implemented in Rust (`r
 
 ## Installation
 
-From source (requires Rust `1.85+` and `maturin`):
+Prebuilt `abi3` wheels for **Linux (`x86_64`, `aarch64`)**, **macOS (`arm64`, `x86_64`)**, and **Windows (`x64`)** (Python `>= 3.10`, NumPy-only):
+
+```bash
+pip install zerostylo
+```
+
+Or with `uv`:
+
+```bash
+uv pip install zerostylo
+```
+
+### Build from source
+
+Requires Rust `1.85+` and `maturin`:
 
 ```bash
 pip install maturin numpy
 maturin develop --release
-```
-
-Prebuilt `abi3` wheels (Python `>= 3.10`) can be built via:
-
-```bash
-maturin build --release
-pip install target/wheels/zerostylo-*.whl
 ```
 
 ## Quickstart
