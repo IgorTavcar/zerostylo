@@ -1486,6 +1486,12 @@ fn extract_one(text: &str, max_sents: usize) -> ([f32; N_TRACK_A], [f32; N_TRACK
     (ta, tb)
 }
 
+/// Extract zero-parameter AI-detection & structural-rhythm features.
+///
+/// Returns `(track_a: float32[N, 278], track_b_en: float32[N, 173])`.
+/// `track_a` is strictly language-agnostic (zero words); `track_b_en` uses static
+/// English closed-class lists with Cyrillic/Greek->Latin confusable folding.
+/// Use `ai_distill_feature_names()` for exact column names.
 #[pyfunction]
 #[pyo3(signature = (texts, max_sents = 200))]
 pub fn extract_ai_distill_batch<'py>(
@@ -1755,6 +1761,9 @@ fn extract_shuffle_one(text: &str, max_sents: usize, n_shuffles: usize) -> [f32;
     out32
 }
 
+/// Extract 30 seeded shuffle-null sequential excess features (`float32[N, 30]`).
+///
+/// Use `shuffle_excess_feature_names()` for exact column names.
 #[pyfunction]
 #[pyo3(signature = (texts, max_sents = 200, n_shuffles = 5))]
 pub fn extract_shuffle_excess_batch<'py>(

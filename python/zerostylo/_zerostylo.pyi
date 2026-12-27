@@ -1,7 +1,14 @@
-from typing import Any, Sequence
+from typing import Literal, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
+
+ClassicalMetric = Literal[
+    "burrows_l1", "wurzburg_cos", "canberra", "ruzicka", "quadratic_l2"
+]
+TfidfAnalyzer = Literal["word", "char_wb"]
+NgramMode = Literal["char", "word"]
+SpectrogramUnit = Literal["sentence", "clause", "tweet"]
 
 def normalize_structured_text(text: str) -> str: ...
 def normalize_structured_text_batch(texts: Sequence[str]) -> list[str]: ...
@@ -26,16 +33,24 @@ class RustSkeletonTokenizer:
         stride: int | None = None,
         max_chunks: int = 16,
         min_tokens: int = 1,
-    ) -> tuple[NDArray[np.int16], NDArray[np.uint8], NDArray[np.uint8]]: ...
+    ) -> list[tuple[NDArray[np.int16], NDArray[np.uint8], NDArray[np.uint8]]]: ...
     def encode_batch_chunks(
         self,
         texts: Sequence[str],
         seq_len: int,
-        stride: int | None = None,
-        max_chunks: int = 16,
-        min_tokens: int = 1,
-    ) -> list[tuple[NDArray[np.int16], NDArray[np.uint8], NDArray[np.uint8]]]: ...
-    def pack_short_batch(self, texts: Sequence[str], seq_len: int) -> Any: ...
+        max_chunks: int,
+        min_tokens: int,
+    ) -> list[
+        tuple[NDArray[np.int16], NDArray[np.uint8], NDArray[np.uint8]] | None
+    ]: ...
+    def pack_short_batch(
+        self,
+        texts: Sequence[str],
+        seq_len: int,
+        max_chunks: int,
+        min_tokens: int,
+        sep_id: int,
+    ) -> tuple[NDArray[np.uint16], NDArray[np.uint8], NDArray[np.uint8]] | None: ...
 
 class RustEnglishSkeletonTokenizer:
     def __init__(
@@ -65,16 +80,16 @@ class RustEnglishSkeletonTokenizer:
     ]: ...
 
 def parse_vert_to_text(raw: str) -> str: ...
-def parse_vert_batch(raws: Sequence[str]) -> list[str]: ...
+def parse_vert_batch(docs: Sequence[str]) -> list[str]: ...
 
 def compute_mattr(words: Sequence[str], window: int = 100) -> float: ...
-def compute_cadence_stats(text: str) -> dict[str, float]: ...
+def compute_cadence_stats(text: str, allowed_fw: set[str]) -> dict[str, float]: ...
 def extract_fixed_vocab_counts(
     texts: Sequence[str],
     vocab: dict[str, int],
     ngram_min: int = 3,
     ngram_max: int = 5,
-    mode: str = "char",
+    mode: NgramMode = "char",
 ) -> NDArray[np.float32]: ...
 
 def extract_ai_distill_batch(
@@ -107,23 +122,50 @@ def prosody_feature_names(
 ) -> tuple[list[str], list[str]]: ...
 
 def clean_reddit_comment_rs(
-    text: str, sl_vocab: Sequence[str], min_words: int = 0
+    text: str,
+    sl_vocab: Sequence[str],
+    max_stripped_frac: float,
+    sl_only: bool,
+    min_words: int,
 ) -> tuple[str, int]: ...
 def clean_reddit_comments_batch_rs(
-    texts: Sequence[str], sl_vocab: Sequence[str], min_words: int = 0
+    texts: Sequence[str],
+    sl_vocab: Sequence[str],
+    max_stripped_frac: float,
+    sl_only: bool,
+    min_words: int,
 ) -> tuple[list[str], list[int]]: ...
 def clean_reddit_en_comment_rs(
-    text: str, fw_vocab: Sequence[str], min_words: int = 0
+    text: str,
+    fw_vocab: Sequence[str],
+    max_stripped_frac: float = 0.50,
+    min_words: int = 0,
+    min_ascii_ratio: float = 0.85,
+    min_fw_rate: float = 0.15,
+    fw_check_min_words: int = 10,
 ) -> tuple[str, int]: ...
 def clean_reddit_en_comments_batch_rs(
-    texts: Sequence[str], fw_vocab: Sequence[str], min_words: int = 0
+    texts: Sequence[str],
+    fw_vocab: Sequence[str],
+    max_stripped_frac: float = 0.50,
+    min_words: int = 0,
+    min_ascii_ratio: float = 0.85,
+    min_fw_rate: float = 0.15,
+    fw_check_min_words: int = 10,
 ) -> tuple[list[str], list[int]]: ...
 
 def symz_topk(
-    q: NDArray[np.float32], p: NDArray[np.float32], k: int = 200, exclude_self: bool = False
+    q: NDArray[np.float32],
+    p: NDArray[np.float32],
+    k: int = 200,
+    exclude_self: bool = False,
 ) -> tuple[NDArray[np.int64], NDArray[np.float32]]: ...
 def csls_topk(
-    q: NDArray[np.float32], p: NDArray[np.float32], k: int = 200, r_k: int = 10, exclude_self: bool = False
+    q: NDArray[np.float32],
+    p: NDArray[np.float32],
+    k_top: int = 200,
+    k_csls: int = 10,
+    exclude_self: bool = False,
 ) -> tuple[NDArray[np.int64], NDArray[np.float32]]: ...
 
 def zscore_by_corpus(
@@ -131,39 +173,64 @@ def zscore_by_corpus(
 ) -> NDArray[np.float32]: ...
 def rank_probit_transform(x: NDArray[np.float32]) -> NDArray[np.float32]: ...
 def classical_similarity_matrix(
-    q: NDArray[np.float32], p: NDArray[np.float32], metric: str
+    q: NDArray[np.float32],
+    p: NDArray[np.float32],
+    metric: ClassicalMetric = "wurzburg_cos",
+    weights: NDArray[np.float32] | None = None,
 ) -> NDArray[np.float32]: ...
 def general_impostors_matrix(
     q: NDArray[np.float32],
     p: NDArray[np.float32],
-    impostors: NDArray[np.float32],
-    metric: str = "wurzburg_cos",
     n_iter: int = 100,
-    sub_frac: float = 0.5,
+    feat_frac: float = 0.5,
+    n_impostors: int = 50,
+    metric: ClassicalMetric = "wurzburg_cos",
     seed: int = 42,
 ) -> NDArray[np.float32]: ...
-def symz_matrix(sim: NDArray[np.float32]) -> NDArray[np.float32]: ...
+def symz_matrix(s: NDArray[np.float32]) -> NDArray[np.float32]: ...
 
 def extract_gender_v2_streams(
     text: str,
-    inv_words: Sequence[str],
-    allowed_words: Sequence[str],
-) -> Any: ...
+    invariable_words: Sequence[str],
+) -> tuple[str, str, str, str, str, NDArray[np.float64], NDArray[np.float64]]: ...
 def extract_gender_v2_batch(
     texts: Sequence[str],
-    inv_words: Sequence[str],
-    allowed_words: Sequence[str],
-) -> Any: ...
-def extract_region_streams(text: str, dialect_vocab: Sequence[str]) -> Any: ...
-def extract_region_batch(texts: Sequence[str], dialect_vocab: Sequence[str]) -> Any: ...
-def extract_age_streams(text: str, allowed_words: Sequence[str]) -> Any: ...
-def extract_age_batch(texts: Sequence[str], allowed_words: Sequence[str]) -> Any: ...
+    invariable_words: Sequence[str],
+) -> tuple[
+    list[str],
+    list[str],
+    list[str],
+    list[str],
+    list[str],
+    NDArray[np.float64],
+    NDArray[np.float64],
+]: ...
+def extract_region_streams(
+    text: str, closed_vocab: Sequence[str]
+) -> tuple[str, NDArray[np.float32], int]: ...
+def extract_region_batch(
+    texts: Sequence[str], closed_vocab: Sequence[str]
+) -> tuple[list[str], NDArray[np.float32], list[int]]: ...
+def extract_age_streams(
+    text: str,
+    closed_vocab: Sequence[str],
+    older_formal: Sequence[str],
+    younger_colloq: Sequence[str],
+    internet_slang: Sequence[str],
+) -> tuple[str, NDArray[np.float32], int]: ...
+def extract_age_batch(
+    texts: Sequence[str],
+    closed_vocab: Sequence[str],
+    older_formal: Sequence[str],
+    younger_colloq: Sequence[str],
+    internet_slang: Sequence[str],
+) -> tuple[list[str], NDArray[np.float32], list[int]]: ...
 
 def extract_features_v2_batch(
     texts: Sequence[str],
     allowed_words: Sequence[str],
     invariable_words: Sequence[str],
-) -> tuple[list[tuple[str, ...]], NDArray[np.float64]]: ...
+) -> tuple[list[tuple[str, str, str, str, str, str, str, str, str]], NDArray[np.float64]]: ...
 def dense_stat_names() -> list[str]: ...
 
 def extract_spectrogram_soft_batch(
@@ -171,7 +238,7 @@ def extract_spectrogram_soft_batch(
     words: Sequence[str],
     morph_suffixes: Sequence[str],
     morph_prefixes: Sequence[str],
-    unit: str = "sentence",
+    unit: SpectrogramUnit = "sentence",
     min_tweet_chars: int = 12,
     n_bins: int = 8,
 ) -> NDArray[np.float32]: ...
@@ -185,7 +252,28 @@ def extract_spectrogram_3scale_batch(
 ) -> tuple[NDArray[np.float32], NDArray[np.float32]]: ...
 def spectrogram_structural_names() -> list[str]: ...
 
-def fit_tfidf_vocab_rs(*args: Any, **kwargs: Any) -> Any: ...
-def transform_tfidf_batch_rs(*args: Any, **kwargs: Any) -> Any: ...
-def fit_standard_scaler_rs(*args: Any, **kwargs: Any) -> Any: ...
-def standardize_clip_l2_rs(*args: Any, **kwargs: Any) -> Any: ...
+def fit_tfidf_vocab_rs(
+    texts: Sequence[str],
+    analyzer: TfidfAnalyzer = "word",
+    ngram_min: int = 1,
+    ngram_max: int = 2,
+    max_features: int = 2500,
+) -> tuple[list[str], NDArray[np.float32]]: ...
+def transform_tfidf_batch_rs(
+    texts: Sequence[str],
+    vocab: Sequence[str],
+    idf: NDArray[np.float32],
+    analyzer: TfidfAnalyzer = "word",
+    ngram_min: int = 1,
+    ngram_max: int = 2,
+    sublinear_tf: bool = True,
+) -> NDArray[np.float32]: ...
+def fit_standard_scaler_rs(
+    x: NDArray[np.float32],
+) -> tuple[NDArray[np.float32], NDArray[np.float32]]: ...
+def standardize_clip_l2_rs(
+    x: NDArray[np.float32],
+    mu: NDArray[np.float32],
+    sd: NDArray[np.float32],
+    clip_val: float = 5.0,
+) -> NDArray[np.float32]: ...

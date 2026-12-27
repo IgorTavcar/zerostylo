@@ -63,6 +63,7 @@ fn splitmix64(state: &mut u64) -> u64 {
     z ^ (z >> 31)
 }
 
+/// Column-wise corpus Z-score normalization clipped to `[-clip, clip]` (`float32[N, D]`).
 #[pyfunction]
 #[pyo3(signature = (x, clip=6.0))]
 pub fn zscore_by_corpus<'py>(
@@ -318,6 +319,7 @@ fn parse_metric(metric: &str) -> PyResult<u8> {
     }
 }
 
+/// Compute classical pairwise similarity matrix (`metric`: `"burrows_l1"`, `"wurzburg_cos"`, `"canberra"`, `"ruzicka"`, or `"quadratic_l2"`).
 #[pyfunction]
 #[pyo3(signature = (q, p, metric="wurzburg_cos", weights=None))]
 pub fn classical_similarity_matrix<'py>(
@@ -379,6 +381,7 @@ pub fn classical_similarity_matrix<'py>(
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("{e}")))
 }
 
+/// Compute General Impostors (GI) verification score matrix (`float32[N_q, N_p]`).
 #[pyfunction]
 #[pyo3(signature = (q, p, n_iter=100, feat_frac=0.5, n_impostors=50, metric="wurzburg_cos", seed=42))]
 pub fn general_impostors_matrix<'py>(
@@ -468,6 +471,7 @@ pub fn general_impostors_matrix<'py>(
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("{e}")))
 }
 
+/// Symmetric-Z normalization of a full similarity matrix `S` (`float32[N_q, N_p]`).
 #[pyfunction]
 pub fn symz_matrix<'py>(
     py: Python<'py>,

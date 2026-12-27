@@ -70,6 +70,10 @@ fn topk_from_row(scores: &[f32], k: usize, skip_idx: Option<usize>) -> Vec<(usiz
     heap
 }
 
+/// Streaming `rayon`-parallel Symmetric-Z Top-K retrieval (`O(N_p)` thread-local RAM).
+///
+/// Expects C-contiguous `float32` 2D arrays `q [N_q, D]` and `p [N_p, D]`.
+/// Returns `(indices: int64[N_q, k], scores: float32[N_q, k])`.
 #[pyfunction]
 #[pyo3(signature = (q, p, k=200, exclude_self=false))]
 pub fn symz_topk<'py>(
@@ -200,6 +204,10 @@ pub fn symz_topk<'py>(
     ))
 }
 
+/// Streaming `rayon`-parallel CSLS (Cross-domain Similarity Local Scaling) Top-K retrieval.
+///
+/// Expects C-contiguous `float32` 2D arrays `q [N_q, D]` and `p [N_p, D]`.
+/// Returns `(indices: int64[N_q, k_top], scores: float32[N_q, k_top])`.
 #[pyfunction]
 #[pyo3(signature = (q, p, k_top=200, k_csls=10, exclude_self=false))]
 pub fn csls_topk<'py>(

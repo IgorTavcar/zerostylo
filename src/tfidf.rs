@@ -51,6 +51,9 @@ fn extract_doc_terms(
     terms
 }
 
+/// Fit a TF-IDF vocabulary and IDF vector (`analyzer="word"` or `"char_wb"`).
+///
+/// Returns `(vocab: list[str], idf: float32[V])`.
 #[pyfunction]
 #[pyo3(signature = (texts, analyzer="word", ngram_min=1, ngram_max=2, max_features=2500))]
 pub fn fit_tfidf_vocab_rs<'py>(
@@ -111,6 +114,7 @@ pub fn fit_tfidf_vocab_rs<'py>(
     Ok((vocab, PyArray1::from_vec(py, idf_vec)))
 }
 
+/// Transform documents into a dense TF-IDF matrix (`float32[N, V]`) using a fitted vocab and IDF.
 #[pyfunction]
 #[pyo3(signature = (texts, vocab, idf, analyzer="word", ngram_min=1, ngram_max=2, sublinear_tf=true))]
 pub fn transform_tfidf_batch_rs<'py>(
@@ -180,6 +184,7 @@ pub fn transform_tfidf_batch_rs<'py>(
     Ok(arr)
 }
 
+/// Fit column-wise `(mean, std)` on a C-contiguous `float32[N, D]` matrix.
 #[pyfunction]
 pub fn fit_standard_scaler_rs<'py>(
     py: Python<'py>,
@@ -216,6 +221,7 @@ pub fn fit_standard_scaler_rs<'py>(
     Ok((PyArray1::from_vec(py, mu), PyArray1::from_vec(py, sd)))
 }
 
+/// Z-score, clip to `[-clip_val, clip_val]`, and L2-normalize each row (`float32[N, D]`, C-contiguous input).
 #[pyfunction]
 #[pyo3(signature = (x, mu, sd, clip_val=5.0))]
 pub fn standardize_clip_l2_rs<'py>(

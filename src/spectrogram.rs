@@ -478,6 +478,10 @@ fn doc_soft_rate(text: &str, unit: &str, min_chars: usize, tables: &SpecTables) 
     out
 }
 
+/// Extract a single-scale positional soft-rate spectrogram (`float32[N, n_features * n_bins]`).
+///
+/// Leading 23 feature rows are returned by `spectrogram_structural_names()`, followed by
+/// `words`, `morph_suffixes`, and `morph_prefixes`. `unit` must be `"sentence"`, `"clause"`, or `"tweet"`.
 #[pyfunction]
 #[pyo3(signature = (texts, words, morph_suffixes, morph_prefixes, unit="sentence", min_tweet_chars=12, n_bins=8))]
 pub fn extract_spectrogram_soft_batch<'py>(
@@ -514,6 +518,9 @@ pub fn extract_spectrogram_soft_batch<'py>(
     Ok(arr)
 }
 
+/// Extract 3-scale (`sentence + clause + tweet`) positional spectrograms.
+///
+/// Returns `(punct_3scale: float32[N, 3 * 20 * n_bins], lex_morph_3scale: float32[N, 3 * (n_features - 20) * n_bins])`.
 #[pyfunction]
 #[pyo3(signature = (texts, words, morph_suffixes, morph_prefixes, min_tweet_chars=12, n_bins=8))]
 pub fn extract_spectrogram_3scale_batch<'py>(

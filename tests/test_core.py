@@ -96,3 +96,21 @@ def test_spectrogram_shapes_and_structural_names():
     )
     assert pu.shape == (1, 3 * 20 * 8)
     assert lm.shape == (1, 3 * (n_feat - 20) * 8)
+
+
+def test_core_functions_expose_docstrings():
+    for name in (
+        "fit_tfidf_vocab",
+        "transform_tfidf_batch",
+        "fit_standard_scaler",
+        "standardize_clip_l2",
+        "symz_topk",
+        "csls_topk",
+        "classical_similarity_matrix",
+        "extract_spectrogram_soft_batch",
+        "extract_prosodic_batch",
+        "extract_ai_distill_batch",
+        "extract_features_v2_batch",
+    ):
+        fn = getattr(zerostylo, name)
+        assert fn.__doc__ and len(fn.__doc__.strip()) > 10, f"Missing docstring on {name}"

@@ -3,6 +3,9 @@ use numpy::{PyArray1, PyArray2, PyArrayMethods};
 use pyo3::prelude::*;
 use rayon::prelude::*;
 
+/// Count fixed-vocabulary character or word n-grams in parallel (`mode`: `"char"` or `"word"`).
+///
+/// Returns `float32[N, V]` where `V = max(vocab.values()) + 1`.
 #[pyfunction]
 #[pyo3(signature = (texts, vocab, ngram_min=3, ngram_max=5, mode="char"))]
 pub fn extract_fixed_vocab_counts<'py>(

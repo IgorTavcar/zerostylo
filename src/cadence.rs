@@ -35,6 +35,7 @@ fn mattr_impl(words: &[String], window: usize) -> f64 {
     sum_ttr / ((steps + 1) as f64)
 }
 
+/// Compute Moving-Average Type-Token Ratio (MATTR) over a sliding `window`.
 #[pyfunction]
 #[pyo3(signature = (words, window=100))]
 pub fn compute_mattr(py: Python<'_>, words: Vec<String>, window: usize) -> f64 {
@@ -56,6 +57,7 @@ fn percentile_linear(sorted: &[f64], q: f64) -> f64 {
     sorted[lo] * (1.0 - frac) + sorted[hi] * frac
 }
 
+/// Compute sentence cadence and function-word statistics as a dictionary.
 #[pyfunction]
 pub fn compute_cadence_stats(
     py: Python<'_>,

@@ -232,6 +232,10 @@ cargo test
 pytest -v tests
 ```
 
+## For AI Coding Agents
+
+See [`llms.txt`](llms.txt) for a compact single-file agent guide containing a Task → Recipe decision table, exact shapes/dtypes/enums, and common pitfalls. Complete PEP 561 type stubs ship in `zerostylo/_zerostylo.pyi`.
+
 ## License
 
 Dual-licensed under either of:

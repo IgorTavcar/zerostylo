@@ -420,6 +420,10 @@ pub fn dense_stat_names() -> Vec<String> {
     DENSE_STAT_NAMES.iter().map(|s| (*s).to_string()).collect()
 }
 
+/// Extract 9 normalized stylometric token streams and 27 dense statistics (`float64[N, 27]`).
+///
+/// Use `dense_stat_names()` for exact column names. Cast dense stats to `float32` before
+/// passing to `fit_standard_scaler` / `symz_topk`.
 #[pyfunction]
 pub fn extract_features_v2_batch<'py>(
     py: Python<'py>,
