@@ -3,12 +3,35 @@ requires = ["maturin>=1.7,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "stylo"
+name = "stylo-rs"
 version = "0.1.0"
-description = "High-speed Zero-NLP Slovenian stylometry tools in Rust (PyO3 abi3)"
+description = "Fast, model-free, zero-NLP stylometry primitives in Rust with Python bindings (language-agnostic + built-in EN/SL vocabularies)."
+readme = "README.md"
+license = "MIT OR Apache-2.0"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24"]
+keywords = ["stylometry", "authorship-attribution", "computational-linguistics", "zero-nlp", "rust"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Rust",
+    "Topic :: Text Processing :: Linguistic",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
+
+[project.urls]
+Homepage = "https://github.com/virostatiq/stylo-rs"
+Repository = "https://github.com/virostatiq/stylo-rs"
+Issues = "https://github.com/virostatiq/stylo-rs/issues"
 
 [tool.maturin]
-module-name = "stylo_rs"
-features = ["pyo3/extension-module"]
+python-source = "python"
+module-name = "stylo_rs._stylo_rs"
+features = ["extension-module"]

@@ -380,6 +380,46 @@ fn extract_one_v2(
     (streams, dense)
 }
 
+/// Names of the 27 dense statistics returned by `extract_features_v2_batch`.
+///
+/// Note: `diacritic_c`, `diacritic_s`, `diacritic_z`, and `colloquial_ratio`
+/// are Slovenian-specific orthographic/register signals (safe/neutral on other
+/// languages, typically 0.0).
+pub const DENSE_STAT_NAMES: [&str; 27] = [
+    "mattr_100",
+    "yules_k",
+    "hapax_ratio",
+    "fw_density",
+    "inv_density",
+    "wlen_1",
+    "wlen_2",
+    "wlen_3",
+    "wlen_4",
+    "wlen_5",
+    "wlen_6",
+    "wlen_7",
+    "wlen_8plus",
+    "mean_wlen",
+    "std_wlen",
+    "clause_mean",
+    "clause_median",
+    "clause_iqr",
+    "rate_comma",
+    "rate_period",
+    "rate_excl",
+    "rate_quest",
+    "rate_ellipsis",
+    "diacritic_c",
+    "diacritic_s",
+    "diacritic_z",
+    "colloquial_ratio",
+];
+
+#[pyfunction]
+pub fn dense_stat_names() -> Vec<String> {
+    DENSE_STAT_NAMES.iter().map(|s| (*s).to_string()).collect()
+}
+
 #[pyfunction]
 pub fn extract_features_v2_batch<'py>(
     py: Python<'py>,

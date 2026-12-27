@@ -1,0 +1,79 @@
+import numpy as np
+
+import stylo_rs
+
+
+EN_SAMPLE = (
+    "The morning started quietly, with pale light across the desk. "
+    "I poured coffee, opened the notebook, and drafted three paragraphs before noon. "
+    "Yet the middle sentence refused to settle; it dragged, paused, and wandered off. "
+    "After lunch I trimmed half the adjectives and kept only the verbs. "
+    "By evening the draft finally sounded calm, direct, and honest. "
+    "That was enough for one day!"
+)
+
+SL_SAMPLE = (
+    "Jutro se je začelo mirno, z bledo svetlobo na mizi. "
+    "Natočil sem kavo, odprl zvezek in napisal tri odstavke pred poldnevom. "
+    "Vendar se srednji stavek ni hotel umiriti; vlekel se je in taval. "
+    "Po kosilu sem črtal polovico pridevnikov in obdržal le glagole. "
+    "Do večera je besedilo končno zvenelo mirno, neposredno in iskreno. "
+    "To je bilo dovolj za en dan!"
+)
+
+
+def test_feature_name_registries_match_dimensions():
+    p96_n, d96_n = stylo_rs.prosody_feature_names(False)
+    p96, d96, has96 = stylo_rs.extract_prosodic_features(SL_SAMPLE, lang_agnostic=False)
+    assert has96 is True
+    assert p96.shape == (96,) and len(p96_n) == 96
+    assert d96.shape == (96,) and len(d96_n) == 96
+
+    p60_n, d60_n = stylo_rs.prosody_feature_names(True)
+    p60, d60, has60 = stylo_rs.extract_prosodic_features(EN_SAMPLE, lang_agnostic=True)
+    assert has60 is True
+    assert p60.shape == (60,) and len(p60_n) == 60
+    assert d60.shape == (60,) and len(d60_n) == 60
+
+    pb, db, hb = stylo_rs.extract_prosodic_batch([EN_SAMPLE, SL_SAMPLE], lang_agnostic=True)
+    assert pb.shape == (2, 60) and db.shape == (2, 60) and hb.shape == (2,)
+    assert np.all(hb == 1)
+
+    a_names, b_names = stylo_rs.ai_distill_feature_names()
+    ta, tb = stylo_rs.extract_ai_distill_batch([EN_SAMPLE, SL_SAMPLE])
+    assert ta.shape == (2, 278) and len(a_names) == 278
+    assert tb.shape == (2, 173) and len(b_names) == 173
+    assert np.all(np.isfinite(ta)) and np.all(np.isfinite(tb))
+
+    sh_names = stylo_rs.shuffle_excess_feature_names()
+    sh = stylo_rs.extract_shuffle_excess_batch([EN_SAMPLE], max_sents=50, n_shuffles=5)
+    assert sh.shape == (1, 30) and len(sh_names) == 30
+    assert np.all(np.isfinite(sh))
+
+    ds_names = stylo_rs.dense_stat_names()
+    _, dense = stylo_rs.extract_features_v2_batch(
+        [SL_SAMPLE], stylo_rs.load_vocab("sl_tier1"), stylo_rs.load_vocab("sl_invariable")
+    )
+    assert dense.shape == (1, 27) and len(ds_names) == 27
+
+
+def test_sentence_frames_unicode_spans():
+    frames, spans = stylo_rs.extract_sentence_frames(SL_SAMPLE, lang_agnostic=True)
+    assert frames.shape == (len(spans), 20)
+    assert len(spans) == 6
+    for cs, ce in spans:
+        piece = SL_SAMPLE[cs:ce]
+        assert len(piece) > 0
+        assert piece == piece.strip()
+        assert "\n" not in piece
+    assert SL_SAMPLE[spans[0][0] : spans[0][1]].startswith("Jutro se je začelo")
+    assert SL_SAMPLE[spans[-1][0] : spans[-1][1]].endswith("en dan!")
+
+
+def test_backward_compat_aliases():
+    assert stylo_rs.SkeletonTokenizer is stylo_rs.RustSkeletonTokenizer
+    assert stylo_rs.EnglishSkeletonTokenizer is stylo_rs.RustEnglishSkeletonTokenizer
+    assert stylo_rs.fit_tfidf_vocab is stylo_rs.fit_tfidf_vocab_rs
+    assert stylo_rs.transform_tfidf_batch is stylo_rs.transform_tfidf_batch_rs
+    assert stylo_rs.clean_reddit_comment is stylo_rs.clean_reddit_comment_rs
+    assert stylo_rs.clean_reddit_en_comment is stylo_rs.clean_reddit_en_comment_rs

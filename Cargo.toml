@@ -1,16 +1,25 @@
 [package]
-name = "stylo"
+name = "stylo-rs"
 version = "0.1.0"
 edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Fast, model-free, zero-NLP stylometry primitives in Rust with Python bindings (authorship attribution, explainability, prosody, and AI-detection features)."
+readme = "README.md"
+keywords = ["stylometry", "authorship-attribution", "linguistics", "nlp", "zero-nlp"]
+categories = ["text-processing", "science"]
 
 [lib]
-name = "stylo_rs"
-crate-type = ["cdylib"]
+name = "_stylo_rs"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+extension-module = ["pyo3/extension-module"]
 
 [dependencies]
 ahash = "0.8"
 numpy = "0.24"
-pyo3 = { version = "0.24", features = ["extension-module", "abi3-py310"] }
+pyo3 = { version = "0.24", features = ["abi3-py310"] }
 rayon = "1.10"
 
 [profile.release]

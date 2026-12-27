@@ -1,43 +1,72 @@
-//! Zero-NLP per-sentence prosodic contour & dispersion extractor (`P96` + `dyn96`).
+//! Zero-NLP per-sentence prosodic contour & dispersion extractor (`P96` / `P60` + `dyn96` / `dyn60`).
 //!
 //! Splits a document into sentences (matching `re.split(r"(?<=[.!?…])\s+|\n+", text)`),
 //! extracts a 32-dimensional structural/prosodic frame for each sentence with `>= 3`
 //! alphabetic words (up to `max_sents`, default `200`), and aggregates two
 //! complementary zero-parameter representations in a single pass:
 //!
-//! - **`P96` (`[f32; 96]` — order-blind dispersion for authorship attribution):**
-//!   - `[0..32]`  : per-channel population mean
-//!   - `[32..64]` : per-channel population standard deviation
-//!   - `[64..96]` : per-channel mean absolute deviation around the median (`MAD`)
-//!   On held-out Slovenian `r/Slovenia` cross-subreddit attribution (`H84`, `842` pairs),
-//!   `P96@0.15` lifted `v3_v16_9blk` from `0.5932 → 0.6297` (`+0.0365`) and stacked
-//!   orthogonally on top of `v3_v16_9blk + J3_spec_asym@0.40` (`0.6745 → 0.7001`).
+//! - **Dispersion (`P96` / `P60` — order-blind, for authorship attribution):**
+//!   `[mean, std, MAD]` across sentences.
+//! - **Dynamics (`dyn96` / `dyn60` — 1D sequential, for AI / paraphrase detection):**
+//!   `[lag1_autocorr, lag2_autocorr, norm_jump_mean]` clipped to `[-5.0, 5.0]`.
 //!
-//! - **`dyn96` (`[f32; 96]` — 1D sequential prosodic dynamics for AI detection):**
-//!   - `[0..32]`  : lag-1 autocorrelation (`Fc[:-1] * Fc[1:] / (var + eps)`)
-//!   - `[32..64]` : lag-2 autocorrelation (`0.0` if `n_sents < 4`)
-//!   - `[64..96]` : normalized sentence-to-sentence jump (`mean(|F[t] - F[t-1]|) / (std + eps)`)
-//!   All `dyn96` values are clipped to `[-5.0, 5.0]`. On `H84` (`ai_detector_v3`),
-//!   `P96 + dyn96` alone (zero neural parameters) achieved `LOPO_F = 0.9701` /
-//!   `LORO = 0.9159`, and lifted `Acd LORO` when combined with `R5a` (`0.9022 → 0.9218`).
+//! Pass `lang_agnostic=true` to use only the 20 universal structural/prosodic
+//! channels (`0..20`, returning 60d + 60d vectors with zero Slovenian vocabulary
+//! or suffix assumptions).
 //!
 //! ### 32 Per-Sentence Frame Channels
 //! - `0..6`  : `ln_1p(n_words)`, `n_clauses`, `mean_wlen`, `std_wlen`, `long_w_ratio (>=8)`, `short_w_ratio (<=3)`
 //! - `6..14` : `comma_rate`, `semi_rate`, `colon_rate`, `dash_rate`, `paren_rate`, `excl_end`, `quest_end`, `ellip_flag`
 //! - `14..20`: `cap_ratio`, `digit_ratio`, `quote_rate`, `conj_start`, `neg_start`, `short_sent_flag (<=6)`
-//! - `20..26`: `fw_rate`, `clitic_rate`, `clitic_rel_pos (-0.1 if none)`, `clitic_pos2_hit`, `particle_rate`, `fw_rel_pos (0.5 if none)`
-//! - `26..32`: Slovenian suffix ratios (`len >= 4`): `-ti`, `-nje`, `-ost`, `-stvo`, `-cija`, `-ski`
+//! - `20..26`: `fw_rate`, `clitic_rate`, `clitic_rel_pos (-0.1 if none)`, `clitic_pos2_hit`, `particle_rate`, `fw_rel_pos (0.5 if none)` *(Slovenian)*
+//! - `26..32`: Slovenian suffix ratios (`len >= 4`): `-ti`, `-nje`, `-ost`, `-stvo`, `-cija`, `-ski` *(Slovenian)*
 //!
 //! When fewer than `min_sents` (default `5`) valid sentences are present, both
-//! `P96` and `dyn96` are returned as all zeros with `has_prosody = false`.
+//! vectors are returned as all zeros with `has_prosody = false`.
 
 use numpy::{PyArray1, PyArray2, PyArrayMethods};
 use pyo3::prelude::*;
 use rayon::prelude::*;
 
 pub const N_FRAME: usize = 32;
+pub const N_FRAME_AGNOSTIC: usize = 20;
 pub const N_P96: usize = 96;
 pub const N_DYN96: usize = 96;
+
+pub const FRAME_NAMES: [&str; N_FRAME] = [
+    "ln_n_words",
+    "n_clauses",
+    "mean_wlen",
+    "std_wlen",
+    "long_w_ratio",
+    "short_w_ratio",
+    "comma_rate",
+    "semi_rate",
+    "colon_rate",
+    "dash_rate",
+    "paren_rate",
+    "excl_end",
+    "quest_end",
+    "ellip_flag",
+    "cap_ratio",
+    "digit_ratio",
+    "quote_rate",
+    "conj_start",
+    "neg_start",
+    "short_sent_flag",
+    "sl_fw_rate",
+    "sl_clitic_rate",
+    "sl_clitic_rel_pos",
+    "sl_clitic_pos2_hit",
+    "sl_particle_rate",
+    "sl_fw_rel_pos",
+    "sl_suf_ti",
+    "sl_suf_nje",
+    "sl_suf_ost",
+    "sl_suf_stvo",
+    "sl_suf_cija",
+    "sl_suf_ski",
+];
 
 #[inline]
 fn is_word_char(c: char) -> bool {
@@ -177,7 +206,7 @@ fn is_neg_start(w: &str) -> bool {
 }
 
 /// Split `text` identically to `re.split(r"(?<=[.!?…])\s+|\n+", text)`.
-fn split_sentences(text: &str) -> Vec<&str> {
+fn split_sentences_spans(text: &str) -> Vec<(usize, usize, &str)> {
     let mut out = Vec::new();
     let bytes = text.as_bytes();
     let mut start = 0usize;
@@ -188,7 +217,7 @@ fn split_sentences(text: &str) -> Vec<&str> {
         let ch = text[i..].chars().next().unwrap();
         let ch_len = ch.len_utf8();
         if ch == '\n' {
-            out.push(&text[start..i]);
+            out.push((start, i, &text[start..i]));
             i += ch_len;
             while i < len {
                 let nc = text[i..].chars().next().unwrap();
@@ -206,7 +235,7 @@ fn split_sentences(text: &str) -> Vec<&str> {
             if after_punct < len {
                 let nc = text[after_punct..].chars().next().unwrap();
                 if nc.is_whitespace() {
-                    out.push(&text[start..after_punct]);
+                    out.push((start, after_punct, &text[start..after_punct]));
                     let mut j = after_punct + nc.len_utf8();
                     while j < len {
                         let wc = text[j..].chars().next().unwrap();
@@ -225,9 +254,13 @@ fn split_sentences(text: &str) -> Vec<&str> {
         i += ch_len;
     }
     if start <= len {
-        out.push(&text[start..]);
+        out.push((start, len, &text[start..]));
     }
     out
+}
+
+fn split_sentences(text: &str) -> Vec<&str> {
+    split_sentences_spans(text).into_iter().map(|(_, _, s)| s).collect()
 }
 
 fn extract_words_lower(s: &str) -> Vec<String> {
@@ -570,40 +603,134 @@ pub fn extract_prosodic_single(
     (p96, dyn96, true)
 }
 
-/// Extract zero-NLP prosodic dispersion (`P96`: mean/std/MAD) and 1D dynamics
-/// (`dyn96`: lag-1/lag-2 autocorrelation + normalized jump) for a single text.
+fn byte_to_char_offset(text: &str, byte_idx: usize) -> usize {
+    text[..byte_idx].chars().count()
+}
+
+/// Extract per-sentence prosodic frames and their exact Unicode character spans
+/// `(start_char, end_char)` in `text` (safe for direct Python `text[start:end]` slicing).
 #[pyfunction]
-#[pyo3(signature = (text, max_sents=200, min_sents=5))]
+#[pyo3(signature = (text, max_sents=200, lang_agnostic=false))]
+pub fn extract_sentence_frames<'py>(
+    py: Python<'py>,
+    text: &str,
+    max_sents: usize,
+    lang_agnostic: bool,
+) -> PyResult<(Bound<'py, PyArray2<f32>>, Vec<(usize, usize)>)> {
+    let dim = if lang_agnostic { N_FRAME_AGNOSTIC } else { N_FRAME };
+    let mut flat = Vec::new();
+    let mut spans = Vec::new();
+    let mut count = 0usize;
+
+    for (b_start, b_end, s_raw) in split_sentences_spans(text) {
+        if let Some(fr) = extract_frame(s_raw) {
+            // Trim leading/trailing whitespace so spans point precisely to the sentence text
+            let lead_ws = s_raw.len() - s_raw.trim_start().len();
+            let trail_ws = s_raw.len() - s_raw.trim_end().len();
+            let cs = byte_to_char_offset(text, b_start + lead_ws);
+            let ce = byte_to_char_offset(text, b_end - trail_ws);
+            flat.extend_from_slice(&fr[..dim]);
+            spans.push((cs, ce));
+            count += 1;
+            if count >= max_sents {
+                break;
+            }
+        }
+    }
+    let arr = PyArray1::from_vec(py, flat).reshape([count, dim])?;
+    Ok((arr, spans))
+}
+
+/// Return the ordered per-sentence prosodic frame channel names (`32` or `20`).
+#[pyfunction]
+#[pyo3(signature = (lang_agnostic=false))]
+pub fn prosody_frame_names(lang_agnostic: bool) -> Vec<String> {
+    let n = if lang_agnostic { N_FRAME_AGNOSTIC } else { N_FRAME };
+    FRAME_NAMES[..n].iter().map(|s| (*s).to_string()).collect()
+}
+
+/// Return `(p_names, dyn_names)` for `extract_prosodic_features` / `extract_prosodic_batch`.
+#[pyfunction]
+#[pyo3(signature = (lang_agnostic=false))]
+pub fn prosody_feature_names(lang_agnostic: bool) -> (Vec<String>, Vec<String>) {
+    let n = if lang_agnostic { N_FRAME_AGNOSTIC } else { N_FRAME };
+    let base = &FRAME_NAMES[..n];
+    let mut p_names = Vec::with_capacity(n * 3);
+    for &b in base {
+        p_names.push(format!("{b}_mean"));
+    }
+    for &b in base {
+        p_names.push(format!("{b}_std"));
+    }
+    for &b in base {
+        p_names.push(format!("{b}_mad"));
+    }
+    let mut d_names = Vec::with_capacity(n * 3);
+    for &b in base {
+        d_names.push(format!("{b}_lag1"));
+    }
+    for &b in base {
+        d_names.push(format!("{b}_lag2"));
+    }
+    for &b in base {
+        d_names.push(format!("{b}_jump"));
+    }
+    (p_names, d_names)
+}
+
+fn slice_agnostic(p96: &[f32; N_P96], d96: &[f32; N_DYN96]) -> (Vec<f32>, Vec<f32>) {
+    let mut p = Vec::with_capacity(N_FRAME_AGNOSTIC * 3);
+    let mut d = Vec::with_capacity(N_FRAME_AGNOSTIC * 3);
+    for blk in 0..3 {
+        let s = blk * N_FRAME;
+        p.extend_from_slice(&p96[s..s + N_FRAME_AGNOSTIC]);
+        d.extend_from_slice(&d96[s..s + N_FRAME_AGNOSTIC]);
+    }
+    (p, d)
+}
+
+/// Extract zero-NLP prosodic dispersion (`P96` / `P60`: mean/std/MAD) and 1D dynamics
+/// (`dyn96` / `dyn60`: lag-1/lag-2 autocorrelation + normalized jump) for a single text.
+#[pyfunction]
+#[pyo3(signature = (text, max_sents=200, min_sents=5, lang_agnostic=false))]
 pub fn extract_prosodic_features<'py>(
     py: Python<'py>,
     text: &str,
     max_sents: usize,
     min_sents: usize,
+    lang_agnostic: bool,
 ) -> (Bound<'py, PyArray1<f32>>, Bound<'py, PyArray1<f32>>, bool) {
     let (p96, dyn96, has_p) = extract_prosodic_single(text, max_sents, min_sents);
-    (
-        PyArray1::from_vec(py, p96.to_vec()),
-        PyArray1::from_vec(py, dyn96.to_vec()),
-        has_p,
-    )
+    if lang_agnostic {
+        let (p, d) = slice_agnostic(&p96, &dyn96);
+        (PyArray1::from_vec(py, p), PyArray1::from_vec(py, d), has_p)
+    } else {
+        (
+            PyArray1::from_vec(py, p96.to_vec()),
+            PyArray1::from_vec(py, dyn96.to_vec()),
+            has_p,
+        )
+    }
 }
 
-/// `rayon`-parallel batch extraction of `P96`, `dyn96`, and `has_prosody` mask.
+/// `rayon`-parallel batch extraction of prosodic dispersion, dynamics, and `has_prosody` mask.
 ///
-/// Returns `(P96[N, 96] float32, DYN96[N, 96] float32, HAS_PROSODY[N] uint8)`.
+/// Returns `(P[N, 96|60] float32, DYN[N, 96|60] float32, HAS_PROSODY[N] uint8)`.
 #[pyfunction]
-#[pyo3(signature = (texts, max_sents=200, min_sents=5))]
+#[pyo3(signature = (texts, max_sents=200, min_sents=5, lang_agnostic=false))]
 pub fn extract_prosodic_batch<'py>(
     py: Python<'py>,
     texts: Vec<String>,
     max_sents: usize,
     min_sents: usize,
+    lang_agnostic: bool,
 ) -> PyResult<(
     Bound<'py, PyArray2<f32>>,
     Bound<'py, PyArray2<f32>>,
     Bound<'py, PyArray1<u8>>,
 )> {
     let n = texts.len();
+    let out_dim = if lang_agnostic { N_FRAME_AGNOSTIC * 3 } else { N_P96 };
     let results: Vec<([f32; N_P96], [f32; N_DYN96], bool)> = py.allow_threads(|| {
         texts
             .par_iter()
@@ -611,16 +738,50 @@ pub fn extract_prosodic_batch<'py>(
             .collect()
     });
 
-    let mut p_flat = Vec::with_capacity(n * N_P96);
-    let mut d_flat = Vec::with_capacity(n * N_DYN96);
+    let mut p_flat = Vec::with_capacity(n * out_dim);
+    let mut d_flat = Vec::with_capacity(n * out_dim);
     let mut h_flat = Vec::with_capacity(n);
     for (p, d, h) in results {
-        p_flat.extend_from_slice(&p);
-        d_flat.extend_from_slice(&d);
+        if lang_agnostic {
+            let (pa, da) = slice_agnostic(&p, &d);
+            p_flat.extend_from_slice(&pa);
+            d_flat.extend_from_slice(&da);
+        } else {
+            p_flat.extend_from_slice(&p);
+            d_flat.extend_from_slice(&d);
+        }
         h_flat.push(if h { 1u8 } else { 0u8 });
     }
-    let p_arr = PyArray1::from_vec(py, p_flat).reshape([n, N_P96])?;
-    let d_arr = PyArray1::from_vec(py, d_flat).reshape([n, N_DYN96])?;
+    let p_arr = PyArray1::from_vec(py, p_flat).reshape([n, out_dim])?;
+    let d_arr = PyArray1::from_vec(py, d_flat).reshape([n, out_dim])?;
     let h_arr = PyArray1::from_vec(py, h_flat);
     Ok((p_arr, d_arr, h_arr))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_prosody_feature_name_lengths() {
+        let (p96, d96) = prosody_feature_names(false);
+        assert_eq!(p96.len(), N_P96);
+        assert_eq!(d96.len(), N_DYN96);
+        let (p60, d60) = prosody_feature_names(true);
+        assert_eq!(p60.len(), N_FRAME_AGNOSTIC * 3);
+        assert_eq!(d60.len(), N_FRAME_AGNOSTIC * 3);
+    }
+
+    #[test]
+    fn test_unicode_char_spans() {
+        let text = "Še en lep sončen dan je! Drugi stavek ima čudovit ritem… Tretji stavek zaključuje misel.";
+        let spans = split_sentences_spans(text);
+        assert_eq!(spans.len(), 3);
+        for (bs, be, sub) in spans {
+            let cs = byte_to_char_offset(text, bs);
+            let ce = byte_to_char_offset(text, be);
+            let sliced: String = text.chars().skip(cs).take(ce - cs).collect();
+            assert_eq!(sliced, sub);
+        }
+    }
 }

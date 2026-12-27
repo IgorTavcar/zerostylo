@@ -1,46 +1,140 @@
-# `stylo_rs`
+# `stylo-rs`
 
-Zero-NLP native Rust (`abi3-py310` Stable ABI, `rayon`-parallel) acceleration library for the `stylometry` research repository.
+Fast, **model-free**, **zero-NLP** stylometry primitives implemented in Rust (`rayon`-parallel) with Python bindings (`abi3-py310` Stable ABI, NumPy-only runtime dependency).
 
-## Modules
+- **Zero external NLP dependencies:** no POS taggers, lemmatizers, dependency parsers, or pretrained language models.
+- **Model-free:** no bundled neural or trained classifier weights — deterministic features, classical metrics, retrieval kernels, and explainability utilities.
+- **Language-agnostic + built-in vocabularies:** works on any language out of the box, with curated closed-class and entropy-gated English & Slovenian word lists included (~95 KB total).
+- **Homoglyph & formatting robust:** strips zero-width characters, folds Cyrillic/Greek-to-Latin confusables, and normalizes Markdown/RST documents natively in Rust.
+- **Dual licensed:** `MIT OR Apache-2.0`.
 
-| Module | Exports | Purpose |
-| :--- | :--- | :--- |
-| `src/skeleton.rs` | `RustSkeletonTokenizer` | Slovenian `<W>`-skeleton tokenizer & batch chunk packer |
-| `src/skeleton_en.rs` | `RustEnglishSkeletonTokenizer` | English `<W>`-skeleton tokenizer & char-hash encoder |
-| `src/vert.rs` | `parse_vert_to_text`, `parse_vert_batch` | `.vert` corpus parser |
-| `src/cadence.rs` | `compute_mattr`, `compute_cadence_stats` | O(N) sliding-window `MATTR-100` & sentence cadence stats |
-| `src/ngrams.rs` | `extract_fixed_vocab_counts` | Parallel fixed-vocabulary char/word n-gram counter |
-| **`src/prosody.rs`** | **`extract_prosodic_features`, `extract_prosodic_batch`** | **Zero-parameter 32-channel per-sentence prosodic extractor (`P96` + `dyn96`)** |
-| `src/features_v2.rs` | `extract_features_v2_batch` | Unified 9-stream + 27-dense-stat `features_v2` extractor |
-| `src/spectrogram.rs` | `extract_spectrogram_soft_batch`, `extract_spectrogram_3scale_batch` | Single- and 3-scale positional spectrogram extractors |
-| `src/tfidf.rs` | `fit_tfidf_vocab_rs`, `transform_tfidf_batch_rs`, `fit_standard_scaler_rs`, `standardize_clip_l2_rs` | Language-agnostic word/char TF-IDF & scaling |
-| `src/demographics.rs` | `extract_gender_v2_*`, `extract_region_*`, `extract_age_*` | Level A demographic feature extractors |
-| `src/classical.rs` | `zscore_by_corpus`, `rank_probit_transform`, `classical_similarity_matrix`, `general_impostors_matrix`, `symz_matrix` | Classical stylometric distance & `SymZ` kernels |
-| `src/retrieval.rs` | `symz_topk`, `csls_topk` | Streaming `SymZ` / `CSLS` Top-K retrieval |
-| `src/reddit.rs` / `src/reddit_en.rs` | `clean_reddit_comment*`, `clean_reddit_en_comment*` | Slovenian (`H63`) & English Reddit cleaners |
+## Installation
 
-## Prosodic Extractor (`src/prosody.rs`)
+From source (requires Rust `1.85+` and `maturin`):
 
-Extracts 32 per-sentence Zero-NLP structural/prosodic channels (length/clause/word-len stats, punctuation rates, capitalization/digits/quotes/conjunction/negation starts, Slovenian clitic/FW/particle density & relative positions, and 6 morphological suffix ratios) for up to `max_sents=200` sentences with `>= 3` alphabetic words:
+```bash
+pip install maturin numpy
+maturin develop --release
+```
 
-- **`P96` (`float32[96]`):** `[mean(32), std(32), MAD(32)]` — order-blind prosodic dispersion for authorship attribution (zero parameters, zero labels, zero content words).
-- **`dyn96` (`float32[96]`):** `[lag1_autocorr(32), lag2_autocorr(32), norm_jump_mean(32)]` clipped to `[-5, 5]` — 1D sequential prosodic dynamics for AI / paraphrase detection.
-- **`has_prosody` (`bool` / `uint8`):** `true`/`1` when `n_sents >= min_sents` (default `5`), otherwise both vectors are zeroed.
+Prebuilt `abi3` wheels (Python `>= 3.10`) can be built via:
+
+```bash
+maturin build --release
+pip install target/wheels/stylo_rs-*.whl
+```
+
+## Quickstart
+
+### 1. Built-in Vocabularies
 
 ```python
 import stylo_rs
 
-p96, dyn96, has_p = stylo_rs.extract_prosodic_features(text, max_sents=200, min_sents=5)
-P96, DYN96, HAS_P = stylo_rs.extract_prosodic_batch(texts, max_sents=200, min_sents=5)
+print(stylo_rs.list_vocabs())
+# ['en_fw', 'en_skeleton_1k', 'en_skeleton_8k', 'sl_invariable', 'sl_tier1', 'sl_tier2']
+
+en_fw = stylo_rs.load_vocab("en_fw")
+sl_tier2 = stylo_rs.load_vocab("sl_tier2")
 ```
 
-## Build & Install
+### 2. Zero-Training Authorship Attribution (`SymZ` / `CSLS` / Classical Delta)
+
+```python
+import numpy as np
+import stylo_rs
+
+# Extract zero-parameter language-agnostic prosody (P60 + dyn60)
+p_docs, d_docs, has_p = stylo_rs.extract_prosodic_batch(docs, lang_agnostic=True)
+
+# Corpus Z-score + classical similarity + symmetric Z normalization
+z = stylo_rs.zscore_by_corpus(p_docs, clip=6.0)
+sim = stylo_rs.classical_similarity_matrix(z, z, metric="wurzburg")
+symz = stylo_rs.symz_matrix(sim)
+
+# Streaming Top-K retrieval for large pools (O(N_pool) thread-local RAM)
+top_idx, top_scores = stylo_rs.symz_topk(z[:10], z, k=20, exclude_self=True)
+```
+
+### 3. Model-Free Explainability (Pairwise Attribution & Sentence Outliers)
+
+```python
+import stylo_rs
+
+# Exact additive feature attribution + Conflict Score C
+p_names, _ = stylo_rs.prosody_feature_names(lang_agnostic=True)
+report = stylo_rs.explain_pair(z[0], z[1], p_names, metric="cosine", top_k=10, labels=("Doc A", "Doc B"))
+print(report.to_markdown())
+
+# Pinpoint anomalous sentences directly in source text using Unicode char spans
+frames, spans = stylo_rs.extract_sentence_frames(doc_text, lang_agnostic=True)
+f_names = stylo_rs.prosody_frame_names(lang_agnostic=True)
+outliers = stylo_rs.explain_outliers(doc_text, frames, spans, f_names, top_k=5)
+print(outliers.to_markdown())
+```
+
+### 4. Zero-Parameter AI-Detection & Structural-Rhythm Features
+
+```python
+import stylo_rs
+
+# Normalize Markdown/RST documents before feature extraction
+clean = stylo_rs.normalize_structured_text(markdown_doc)
+
+# track_a: 278d strictly language-agnostic (zero words)
+# track_b_en: 173d static English closed-class + morph skeleton
+track_a, track_b_en = stylo_rs.extract_ai_distill_batch([clean])
+a_names, b_names = stylo_rs.ai_distill_feature_names()
+
+# 30d seeded shuffle-null sequential excess features
+shuf = stylo_rs.extract_shuffle_excess_batch([clean], max_sents=200, n_shuffles=5)
+```
+
+## Module Overview
+
+| Area | Exports |
+| :--- | :--- |
+| Text normalization | `normalize_structured_text`, `normalize_structured_text_batch` |
+| Skeleton tokenizers | `SkeletonTokenizer`, `EnglishSkeletonTokenizer` (`normalize_confusables=True`) |
+| Prosody & spans | `extract_prosodic_features`, `extract_prosodic_batch`, `extract_sentence_frames`, `prosody_frame_names`, `prosody_feature_names` |
+| AI-detection primitives | `extract_ai_distill_batch`, `extract_shuffle_excess_batch`, `ai_distill_feature_names`, `shuffle_excess_feature_names` |
+| Features & spectrograms | `extract_features_v2_batch`, `dense_stat_names`, `extract_spectrogram_soft_batch`, `extract_spectrogram_3scale_batch` |
+| TF-IDF & scaling | `fit_tfidf_vocab`, `transform_tfidf_batch`, `fit_standard_scaler`, `standardize_clip_l2` |
+| Classical & retrieval | `zscore_by_corpus`, `rank_probit_transform`, `classical_similarity_matrix`, `general_impostors_matrix`, `symz_matrix`, `symz_topk`, `csls_topk` |
+| Cadence & corpus | `parse_vert_to_text`, `parse_vert_batch`, `compute_mattr`, `compute_cadence_stats`, `extract_fixed_vocab_counts` |
+| Social cleaners | `clean_reddit_comment`, `clean_reddit_comments_batch`, `clean_reddit_en_comment`, `clean_reddit_en_comments_batch` |
+| Demographics (SL) | `extract_gender_v2_*`, `extract_region_*`, `extract_age_*` |
+| Built-in vocabs | `list_vocabs`, `load_vocab`, `vocab_path` |
+| Explainability | `compute_conflict_score`, `describe_feature`, `explain_pair`, `explain_outliers` |
+
+Legacy `Rust*` and `*_rs` names remain exported at top level for backward compatibility.
+
+## Verified Throughput Benchmarks
+
+Measured with `rayon` release builds on commodity desktop CPU:
+
+| Operation | Throughput | Speedup vs. Python |
+| :--- | :---: | :---: |
+| `SkeletonTokenizer.encode_batch_chunks` | `703 MB/s` | `71.6×` |
+| `extract_prosodic_batch` | `16,270 docs/s` | `67.8×` |
+| `extract_ai_distill_batch` | `41,014 docs/s` | `~93×` |
+| `extract_shuffle_excess_batch` (`5×` shuffles) | `39,915 docs/s` | `~70×` |
+| `clean_reddit_comments_batch` | `292,782 rows/s` | — |
+| `extract_gender_v2_batch` | — | `76.9×` |
+| `symz_topk` (`1,000 × 10,000 × 256d`) | `0.198 s` | Streaming `O(N_pool)` RAM |
+
+## Development & Testing
 
 ```bash
-PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 maturin build --release \
-    --interpreter /home/virostatiq/PycharmProjects/stylometry/.venv/bin/python3
-
-cd /home/virostatiq/PycharmProjects/stylometry
-uv pip install --force-reinstall /home/virostatiq/RustroverProjects/stylo/target/wheels/stylo-*.whl
+cargo test
+pytest -v tests
 ```
+
+## License
+
+Dual-licensed under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.

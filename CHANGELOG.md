@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to `stylo-rs` are documented in this file.
+
+## [0.1.0] - Unreleased
+
+### Added
+- Mixed Rust + Python `maturin` package layout (`stylo_rs._stylo_rs` wrapped by `python/stylo_rs/`) with `abi3-py310` stable ABI wheels and NumPy-only runtime dependency.
+- Pure-Rust testability (`crate-type = ["cdylib", "rlib"]` with optional `extension-module` Cargo feature) and standalone `cargo test` + `pytest` suites.
+- Shared `src/text_norm.rs` with zero-width stripping, 36-char Cyrillic/Greek-to-Latin confusable folding, and pure-Rust `normalize_structured_text` / `normalize_structured_text_batch` for Markdown/RST documents.
+- Homoglyph and zero-width character normalization enabled by default (`normalize_confusables=True`) in both `SkeletonTokenizer` and `EnglishSkeletonTokenizer`.
+- Language-agnostic prosody mode (`lang_agnostic=True`, returning 20-channel `60d` dispersion & dynamics vectors) alongside the full 32-channel (`96d`) Slovenian mode.
+- Built-in curated closed-class and entropy-gated vocabularies (`en_fw`, `en_skeleton_1k`, `en_skeleton_8k`, `sl_tier1`, `sl_tier2`, `sl_invariable`) via `list_vocabs()`, `load_vocab()`, and `vocab_path()`.
+- Self-documenting feature-name registries (`prosody_frame_names`, `prosody_feature_names`, `ai_distill_feature_names`, `shuffle_excess_feature_names`, `dense_stat_names`).
+- Sentence-span forensic tracing (`extract_sentence_frames`) returning exact Python Unicode character offsets.
+- Model-free explainability module (`stylo_rs.explain`): `compute_conflict_score`, `describe_feature`, `explain_pair`, and `explain_outliers` with `.to_dict()` and `.to_markdown()` renderers.
+- PEP 561 `py.typed` marker and `_stylo_rs.pyi` type stubs.
+- Dual license (`MIT OR Apache-2.0`) and cross-platform GitHub Actions CI workflow.
+- Backward-compatible aliases for legacy `Rust*` and `*_rs` symbols.

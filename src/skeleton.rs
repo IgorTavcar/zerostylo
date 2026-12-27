@@ -63,6 +63,8 @@ fn len_bin(n: usize) -> u8 {
     }
 }
 
+use crate::text_norm::normalize_confusables_str;
+
 #[pyclass]
 pub struct RustSkeletonTokenizer {
     tok_to_id: AHashMap<String, i16>,
@@ -71,6 +73,7 @@ pub struct RustSkeletonTokenizer {
     suf2: AHashMap<String, u8>,
     morph_other: u8,
     dot_id: i16,
+    normalize_confusables: bool,
 }
 
 impl RustSkeletonTokenizer {
@@ -109,6 +112,12 @@ impl RustSkeletonTokenizer {
     }
 
     pub fn encode_text_vecs(&self, text: &str) -> (Vec<i16>, Vec<u8>, Vec<u8>) {
+        let norm = if self.normalize_confusables {
+            normalize_confusables_str(text)
+        } else {
+            std::borrow::Cow::Borrowed(text)
+        };
+        let text = norm.as_ref();
         let est = text.len() / 5 + 8;
         let mut t_out = Vec::with_capacity(est);
         let mut l_out = Vec::with_capacity(est);
@@ -290,12 +299,14 @@ impl RustSkeletonTokenizer {
 #[pymethods]
 impl RustSkeletonTokenizer {
     #[new]
+    #[pyo3(signature = (tok_to_id, suf4, suf3, suf2, morph_other, normalize_confusables=true))]
     fn new(
         tok_to_id: std::collections::HashMap<String, i16>,
         suf4: std::collections::HashMap<String, u8>,
         suf3: std::collections::HashMap<String, u8>,
         suf2: std::collections::HashMap<String, u8>,
         morph_other: u8,
+        normalize_confusables: bool,
     ) -> Self {
         let tmap: AHashMap<String, i16> = tok_to_id.into_iter().collect();
         let dot_id = *tmap.get(".").unwrap_or(&W_ID);
@@ -306,6 +317,7 @@ impl RustSkeletonTokenizer {
             suf2: suf2.into_iter().collect(),
             morph_other,
             dot_id,
+            normalize_confusables,
         }
     }
 

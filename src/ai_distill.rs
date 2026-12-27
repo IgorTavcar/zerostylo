@@ -1,8 +1,8 @@
-//! H89 Reverse-Distilled Zero-Parameter AI Detection Primitives (`track_a` 278d + `track_b_en` 173d).
+//! Zero-parameter, model-free AI-detection & structural-rhythm primitives
+//! (`track_a` 278d + `track_b_en` 173d + `shuffle_excess` 30d).
 //!
 //! Pure-Rust, zero-NLP, zero-dependency (beyond `ahash`, `numpy`, `pyo3`, `rayon`)
-//! implementation of the artifact-free, homoglyph-safe features distilled from
-//! `v4.5` Foundation surprisal, `v4.5` Stage-4, and `v3_721k` positional spectrograms:
+//! implementation of artifact-free, homoglyph-safe features:
 //!
 //! - **`track_a` (`[N, 278]` — strictly language-agnostic, ZERO words, ZERO folding tables):**
 //!   - `0..134`   (`F1_pos_clean`): 14 within-sentence events × (4-bin hist + ent + mean + std)
@@ -16,12 +16,16 @@
 //!     (12d), PIAT inter-punctuation Markov-1 + dispersion (11d), per-sentence lexical diversity (4d)
 //!
 //! - **`track_b_en` (`[N, 173]` — static EN closed-class list + Cyrillic/Greek→Latin confusable fold):**
-//!   - `0..141`   (`F4_en_fw_clean`): 17×6 per-sentence EN closed-class P96+dyn96 (102d),
+//!   - `0..141`   (`F4_en_fw_clean`): 17×6 per-sentence EN closed-class prosody+dynamics (102d),
 //!     FW-only Markov-1/2 (9d), FW & DM 4-bin positional profiles + entropy (10d),
 //!     20 static closed-class simplexes & positional anchors (20d)
 //!   - `141..173` (`F5b_en_morph_0param`): 11-class EN morph-skeleton Markov-1/2 + gaps + LZ78 (18d)
 //!     + 14 punctuation-anchored syntactic boundary ratios (14d)
+//!
+//! - **`shuffle_excess` (`[N, 30]` — seeded word-order/sentence-order shuffle null excess):**
+//!   Sequential Markov/LZ78/adjacency excess over `n_shuffles` randomized permutations.
 
+use crate::text_norm::{fold_confusable, is_zws};
 use ahash::AHashMap;
 use numpy::PyArray2;
 use pyo3::prelude::*;
@@ -30,11 +34,6 @@ use rayon::prelude::*;
 pub const N_TRACK_A: usize = 278;
 pub const N_TRACK_B_EN: usize = 173;
 pub const N_SHUFFLE_EXCESS: usize = 30;
-
-#[inline]
-fn is_zws(c: char) -> bool {
-    matches!(c, '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{feff}' | '\u{2060}')
-}
 
 #[inline]
 fn is_sent_end(c: char) -> bool {
@@ -95,20 +94,6 @@ fn is_uni_vowel(c: char) -> bool {
             | 'υ'
             | 'ω'
     )
-}
-
-#[inline]
-fn fold_confusable(c: char) -> char {
-    match c {
-        'а' => 'a', 'е' => 'e', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'х' => 'x', 'у' => 'y',
-        'і' => 'i', 'ј' => 'j', 'ѕ' => 's', 'ԁ' => 'd', 'ɡ' => 'g', 'һ' => 'h', 'ӏ' => 'l',
-        'А' => 'A', 'В' => 'B', 'Е' => 'E', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O',
-        'Р' => 'P', 'С' => 'C', 'Т' => 'T', 'Х' => 'X', 'У' => 'Y', 'І' => 'I', 'Ј' => 'J',
-        'α' => 'a', 'ε' => 'e', 'ο' => 'o', 'ρ' => 'p', 'ν' => 'v', 'τ' => 't', 'κ' => 'k',
-        'Α' => 'A', 'Β' => 'B', 'Ε' => 'E', 'Η' => 'H', 'Ι' => 'I', 'Κ' => 'K', 'Μ' => 'M',
-        'Ν' => 'N', 'Ο' => 'O', 'Ρ' => 'P', 'Τ' => 'T', 'Χ' => 'X',
-        _ => c,
-    }
 }
 
 fn fold_lower(s: &str) -> String {
@@ -1786,4 +1771,216 @@ pub fn extract_shuffle_excess_batch<'py>(
     });
     let rows: Vec<Vec<f32>> = results.iter().map(|r| r.to_vec()).collect();
     PyArray2::from_vec2(py, &rows).expect("shuffle_excess PyArray2")
+}
+
+/// Return `(track_a_names [278], track_b_en_names [173])` matching the exact
+/// column layout of `extract_ai_distill_batch`.
+#[pyfunction]
+pub fn ai_distill_feature_names() -> (Vec<String>, Vec<String>) {
+    let mut a = Vec::with_capacity(N_TRACK_A);
+    // F1 sentence events (14 * 7 = 98d)
+    for ei in 0..14 {
+        for stat in ["bin0", "bin1", "bin2", "bin3", "ent", "mean", "std"] {
+            a.push(format!("f1_pos_sent_e{ei}_{stat}"));
+        }
+    }
+    // F1 clause events (5 * 6 = 30d)
+    for ei in 0..5 {
+        for stat in ["bin0", "bin1", "bin2", "bin3", "mean", "std"] {
+            a.push(format!("f1_pos_clause_e{ei}_{stat}"));
+        }
+    }
+    // F1 symmetry scalars (6d)
+    for s in [
+        "f1_comma_abs_mid",
+        "f1_comma_frac_mid",
+        "f1_comma_frac_late",
+        "f1_long_mid_minus_edge",
+        "f1_long_frac_mid",
+        "f1_short_frac_late",
+    ] {
+        a.push(s.to_string());
+    }
+    // F2 stream stats (25d * 2 = 50d) + word burstiness (8d)
+    let stream_cols = [
+        "h1", "h1_norm", "uni_mean", "uni_std", "uni_iqr", "uni_p9010",
+        "m1_mean", "m1_std", "m1_iqr", "m1_p9010", "sm1_std", "sm1_mad", "sm1_iqr",
+        "m2_mean", "m2_std", "m2_iqr", "m2_p9010",
+        "gap_mean", "gap_std", "gap_cv", "gap_iqr",
+        "lz78_full", "lz78_win_mean", "lz78_win_std", "lz78_win_iqr",
+    ];
+    for pref in ["f2_wlen", "f2_shape"] {
+        for c in stream_cols {
+            a.push(format!("{pref}_{c}"));
+        }
+    }
+    for s in [
+        "f2_word_h1_norm", "f2_word_ttr", "f2_word_hapax", "f2_word_yules_k",
+        "f2_word_uniq_std", "f2_word_uniq_iqr", "f2_word_gap_cv", "f2_word_gap_iqr",
+    ] {
+        a.push(s.to_string());
+    }
+    // F3 style clean (8 + 20 + 4 + 9 + 7 = 48d)
+    for s in [
+        "f3_ss_adj_mean", "f3_ss_adj_std", "f3_ss_adj_iqr", "f3_ss_adj_p9010",
+        "f3_ss_tok_mean", "f3_ss_tok_std", "f3_ss_tok_p9010", "f3_ss_gt85",
+    ] {
+        a.push(s.to_string());
+    }
+    for ch in ["slen", "sclause", "smwlen", "scomma"] {
+        for st in ["skew", "kurt", "iqr", "p9010", "cv"] {
+            a.push(format!("f3_{ch}_{st}"));
+        }
+    }
+    for s in [
+        "f3_slen_lag3", "f3_slen_lag4", "f3_smwlen_lag3", "f3_smwlen_lag4",
+    ] {
+        a.push(s.to_string());
+    }
+    for st in ["mean", "std", "mad", "iqr", "skew", "cv", "lag1", "lag2", "jump"] {
+        a.push(format!("f3_clause_len_{st}"));
+    }
+    for s in [
+        "f3_open_wb_ent", "f3_close_wb_ent", "f3_open_initcap", "f3_open_short",
+        "f3_open_long", "f3_close_short", "f3_close_long",
+    ] {
+        a.push(s.to_string());
+    }
+    // F5a struct rhythm (11 + 12 + 11 + 4 = 38d)
+    for s in [
+        "f5a_syl_h1", "f5a_syl_h1_norm", "f5a_syl_m1_mean", "f5a_syl_m1_std",
+        "f5a_syl_m1_iqr", "f5a_syl_sm1_std", "f5a_syl_sm1_mad", "f5a_syl_m2_mean",
+        "f5a_syl_m2_std", "f5a_syl_m2_iqr", "f5a_syl_lz78",
+    ] {
+        a.push(s.to_string());
+    }
+    for ch in ["syl_mean", "syl_poly"] {
+        for st in ["mean", "std", "mad", "lag1", "lag2", "jump"] {
+            a.push(format!("f5a_{ch}_{st}"));
+        }
+    }
+    for s in [
+        "f5a_piat_h1", "f5a_piat_m1_mean", "f5a_piat_m1_std", "f5a_piat_m1_iqr",
+        "f5a_piat_dist_mean", "f5a_piat_dist_std", "f5a_piat_dist_mad",
+        "f5a_piat_dist_iqr", "f5a_piat_dist_cv", "f5a_piat_dist_lag1",
+        "f5a_piat_dist_jump",
+    ] {
+        a.push(s.to_string());
+    }
+    for st in ["mean", "std", "mad", "jump"] {
+        a.push(format!("f5a_sent_div_{st}"));
+    }
+
+    let mut b = Vec::with_capacity(N_TRACK_B_EN);
+    // F4 17x6 prosody+dynamics (102d)
+    let f4_chans = [
+        "article", "pron1", "pron2", "pron3", "prep", "conj_coord", "conj_sub",
+        "be_aux", "aux", "neg", "disc_formal", "hedge", "fw_all",
+        "passive", "contraction", "fw_opener", "sub_clause_rate",
+    ];
+    for st in ["mean", "std", "mad", "lag1", "lag2", "jump"] {
+        for ch in f4_chans {
+            b.push(format!("f4_en_{ch}_{st}"));
+        }
+    }
+    // F4 FW-only Markov-1/2 (9d)
+    for s in [
+        "f4_en_fw_m1_mean", "f4_en_fw_m1_std", "f4_en_fw_m1_iqr", "f4_en_fw_m1_p9010",
+        "f4_en_fw_sm1_std", "f4_en_fw_sm1_mad",
+        "f4_en_fw_m2_mean", "f4_en_fw_m2_std", "f4_en_fw_m2_iqr",
+    ] {
+        b.push(s.to_string());
+    }
+    // F4 FW & DM positional profiles (10d)
+    for pref in ["f4_en_fw_pos", "f4_en_dm_pos"] {
+        for st in ["bin0", "bin1", "bin2", "bin3", "ent"] {
+            b.push(format!("{pref}_{st}"));
+        }
+    }
+    // F4 simplexes & anchors (20d)
+    for s in [
+        "f4_en_open_the", "f4_en_open_and_but", "f4_en_clause_open_to_of",
+        "f4_en_clause_late_is_are", "f4_en_opener_ent",
+        "f4_en_p1_vs_p3", "f4_en_p1_rate", "f4_en_p2_rate", "f4_en_p3_rate",
+        "f4_en_dm_vs_hedge", "f4_en_contraction_rate", "f4_en_passive_rate",
+        "f4_en_that_vs_which", "f4_en_and_simplex", "f4_en_but_simplex",
+        "f4_en_or_simplex", "f4_en_the_vs_aan", "f4_en_of_rate",
+        "f4_en_to_rate", "f4_en_in_rate",
+    ] {
+        b.push(s.to_string());
+    }
+    // F5b EN morph skeleton (18d) + boundary ratios (14d)
+    for s in [
+        "f5b_en_morph_h1", "f5b_en_morph_h1_norm", "f5b_en_morph_m1_mean",
+        "f5b_en_morph_m1_std", "f5b_en_morph_m1_iqr", "f5b_en_morph_m1_p9010",
+        "f5b_en_morph_sm1_std", "f5b_en_morph_sm1_mad", "f5b_en_morph_m2_mean",
+        "f5b_en_morph_m2_std", "f5b_en_morph_m2_iqr", "f5b_en_morph_m2_p9010",
+        "f5b_en_morph_gap_mean", "f5b_en_morph_gap_cv", "f5b_en_morph_lz78_full",
+        "f5b_en_morph_lz78_win_mean", "f5b_en_morph_lz78_win_std",
+        "f5b_en_morph_lz78_win_iqr",
+    ] {
+        b.push(s.to_string());
+    }
+    for s in [
+        "f5b_en_bnd_comma_conj", "f5b_en_bnd_comma_ing", "f5b_en_bnd_comma_prep",
+        "f5b_en_bnd_open_disc", "f5b_en_bnd_open_ing_ed", "f5b_en_bnd_open_prep",
+        "f5b_en_bnd_open_pron", "f5b_en_bnd_pre_comma_long", "f5b_en_bnd_post_comma_fw",
+        "f5b_en_bnd_pre_period_long", "f5b_en_bnd_pre_period_short",
+        "f5b_en_bnd_colon_next", "f5b_en_bnd_semi_disc", "f5b_en_bnd_quote_verb",
+    ] {
+        b.push(s.to_string());
+    }
+
+    debug_assert_eq!(a.len(), N_TRACK_A);
+    debug_assert_eq!(b.len(), N_TRACK_B_EN);
+    (a, b)
+}
+
+/// Return the 30 feature names matching `extract_shuffle_excess_batch`.
+#[pyfunction]
+pub fn shuffle_excess_feature_names() -> Vec<String> {
+    let mut out = Vec::with_capacity(N_SHUFFLE_EXCESS);
+    for (stream, full5) in [("wlen", true), ("shape", true), ("syl", false)] {
+        let metrics: &[&str] = if full5 {
+            &["m1", "m1_std", "m2", "lz78", "gap_cv"]
+        } else {
+            &["m1", "m2", "lz78"]
+        };
+        for m in metrics {
+            out.push(format!("shuf_{stream}_{m}_diff"));
+            out.push(format!("shuf_{stream}_{m}_z"));
+        }
+    }
+    for s in [
+        "shuf_sent_adj_diff",
+        "shuf_sent_adj_z",
+        "shuf_sent_len_lag1_diff",
+        "shuf_sent_len_lag1_z",
+    ] {
+        out.push(s.to_string());
+    }
+    debug_assert_eq!(out.len(), N_SHUFFLE_EXCESS);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ai_distill_name_lengths() {
+        let (a, b) = ai_distill_feature_names();
+        assert_eq!(a.len(), N_TRACK_A);
+        assert_eq!(b.len(), N_TRACK_B_EN);
+        let sh = shuffle_excess_feature_names();
+        assert_eq!(sh.len(), N_SHUFFLE_EXCESS);
+    }
+
+    #[test]
+    fn test_shuffle_excess_output_dim() {
+        let sample = "First sentence has several clear words. Second sentence continues smoothly. Third sentence adds rhythm, variety, and pacing. Fourth sentence concludes the short test paragraph.";
+        let out = extract_shuffle_one(sample, 50, 5);
+        assert_eq!(out.len(), N_SHUFFLE_EXCESS);
+        assert!(out.iter().all(|x| x.is_finite()));
+    }
 }
