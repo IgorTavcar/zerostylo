@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-import stylo_rs
+import zerostylo
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -13,7 +13,7 @@ DATA_DIR = Path(__file__).parent / "data"
 def main() -> None:
     # 1. Normalize Markdown document into clean punctuated prose
     raw_md = (DATA_DIR / "en_tech_markdown_a.md").read_text(encoding="utf-8")
-    clean_md = stylo_rs.normalize_structured_text(raw_md)
+    clean_md = zerostylo.normalize_structured_text(raw_md)
     print("Normalized Markdown preview:")
     print(" ", clean_md[:180], "..." if len(clean_md) > 180 else "")
     print()
@@ -25,10 +25,10 @@ def main() -> None:
         (DATA_DIR / "en_conversational_a.txt").read_text(encoding="utf-8"),
     ]
     labels = ["tech_markdown_a", "academic_a", "conversational_a"]
-    track_a, track_b_en = stylo_rs.extract_ai_distill_batch(docs)
-    a_names, b_names = stylo_rs.ai_distill_feature_names()
-    shuf = stylo_rs.extract_shuffle_excess_batch(docs, max_sents=200, n_shuffles=5)
-    sh_names = stylo_rs.shuffle_excess_feature_names()
+    track_a, track_b_en = zerostylo.extract_ai_distill_batch(docs)
+    a_names, b_names = zerostylo.ai_distill_feature_names()
+    shuf = zerostylo.extract_shuffle_excess_batch(docs, max_sents=200, n_shuffles=5)
+    sh_names = zerostylo.shuffle_excess_feature_names()
 
     print(f"track_a shape: {track_a.shape} ({len(a_names)} named features)")
     print(f"track_b_en shape: {track_b_en.shape} ({len(b_names)} named features)")
@@ -50,13 +50,13 @@ def main() -> None:
     print()
 
     # 3. Homoglyph & zero-width space invariance in EnglishSkeletonTokenizer
-    en_fw = stylo_rs.load_vocab("en_fw")
+    en_fw = zerostylo.load_vocab("en_fw")
     vocab = {".": 2, ",": 18, **{w: 19 + i for i, w in enumerate(en_fw)}}
     clean = "The quick brown fox is in the quiet garden."
     attacked = "Th\u200bе qu\ufeffіck brоwn fоx іs іn thе quіet garden."
 
-    tok_safe = stylo_rs.EnglishSkeletonTokenizer(vocab, {}, {}, {}, 0, normalize_confusables=True)
-    tok_raw = stylo_rs.EnglishSkeletonTokenizer(vocab, {}, {}, {}, 0, normalize_confusables=False)
+    tok_safe = zerostylo.EnglishSkeletonTokenizer(vocab, {}, {}, {}, 0, normalize_confusables=True)
+    tok_raw = zerostylo.EnglishSkeletonTokenizer(vocab, {}, {}, {}, 0, normalize_confusables=False)
 
     t_clean, _, _ = tok_safe.encode_text(clean)
     t_safe, _, _ = tok_safe.encode_text(attacked)

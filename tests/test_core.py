@@ -1,6 +1,6 @@
 import numpy as np
 
-import stylo_rs
+import zerostylo
 
 
 EN_SAMPLE = (
@@ -23,42 +23,42 @@ SL_SAMPLE = (
 
 
 def test_feature_name_registries_match_dimensions():
-    p96_n, d96_n = stylo_rs.prosody_feature_names(False)
-    p96, d96, has96 = stylo_rs.extract_prosodic_features(SL_SAMPLE, lang_agnostic=False)
+    p96_n, d96_n = zerostylo.prosody_feature_names(False)
+    p96, d96, has96 = zerostylo.extract_prosodic_features(SL_SAMPLE, lang_agnostic=False)
     assert has96 is True
     assert p96.shape == (96,) and len(p96_n) == 96
     assert d96.shape == (96,) and len(d96_n) == 96
 
-    p60_n, d60_n = stylo_rs.prosody_feature_names(True)
-    p60, d60, has60 = stylo_rs.extract_prosodic_features(EN_SAMPLE, lang_agnostic=True)
+    p60_n, d60_n = zerostylo.prosody_feature_names(True)
+    p60, d60, has60 = zerostylo.extract_prosodic_features(EN_SAMPLE, lang_agnostic=True)
     assert has60 is True
     assert p60.shape == (60,) and len(p60_n) == 60
     assert d60.shape == (60,) and len(d60_n) == 60
 
-    pb, db, hb = stylo_rs.extract_prosodic_batch([EN_SAMPLE, SL_SAMPLE], lang_agnostic=True)
+    pb, db, hb = zerostylo.extract_prosodic_batch([EN_SAMPLE, SL_SAMPLE], lang_agnostic=True)
     assert pb.shape == (2, 60) and db.shape == (2, 60) and hb.shape == (2,)
     assert np.all(hb == 1)
 
-    a_names, b_names = stylo_rs.ai_distill_feature_names()
-    ta, tb = stylo_rs.extract_ai_distill_batch([EN_SAMPLE, SL_SAMPLE])
+    a_names, b_names = zerostylo.ai_distill_feature_names()
+    ta, tb = zerostylo.extract_ai_distill_batch([EN_SAMPLE, SL_SAMPLE])
     assert ta.shape == (2, 278) and len(a_names) == 278
     assert tb.shape == (2, 173) and len(b_names) == 173
     assert np.all(np.isfinite(ta)) and np.all(np.isfinite(tb))
 
-    sh_names = stylo_rs.shuffle_excess_feature_names()
-    sh = stylo_rs.extract_shuffle_excess_batch([EN_SAMPLE], max_sents=50, n_shuffles=5)
+    sh_names = zerostylo.shuffle_excess_feature_names()
+    sh = zerostylo.extract_shuffle_excess_batch([EN_SAMPLE], max_sents=50, n_shuffles=5)
     assert sh.shape == (1, 30) and len(sh_names) == 30
     assert np.all(np.isfinite(sh))
 
-    ds_names = stylo_rs.dense_stat_names()
-    _, dense = stylo_rs.extract_features_v2_batch(
-        [SL_SAMPLE], stylo_rs.load_vocab("sl_tier1"), stylo_rs.load_vocab("sl_invariable")
+    ds_names = zerostylo.dense_stat_names()
+    _, dense = zerostylo.extract_features_v2_batch(
+        [SL_SAMPLE], zerostylo.load_vocab("sl_tier1"), zerostylo.load_vocab("sl_invariable")
     )
     assert dense.shape == (1, 27) and len(ds_names) == 27
 
 
 def test_sentence_frames_unicode_spans():
-    frames, spans = stylo_rs.extract_sentence_frames(SL_SAMPLE, lang_agnostic=True)
+    frames, spans = zerostylo.extract_sentence_frames(SL_SAMPLE, lang_agnostic=True)
     assert frames.shape == (len(spans), 20)
     assert len(spans) == 6
     for cs, ce in spans:
@@ -71,27 +71,27 @@ def test_sentence_frames_unicode_spans():
 
 
 def test_backward_compat_aliases():
-    assert stylo_rs.SkeletonTokenizer is stylo_rs.RustSkeletonTokenizer
-    assert stylo_rs.EnglishSkeletonTokenizer is stylo_rs.RustEnglishSkeletonTokenizer
-    assert stylo_rs.fit_tfidf_vocab is stylo_rs.fit_tfidf_vocab_rs
-    assert stylo_rs.transform_tfidf_batch is stylo_rs.transform_tfidf_batch_rs
-    assert stylo_rs.clean_reddit_comment is stylo_rs.clean_reddit_comment_rs
-    assert stylo_rs.clean_reddit_en_comment is stylo_rs.clean_reddit_en_comment_rs
+    assert zerostylo.SkeletonTokenizer is zerostylo.RustSkeletonTokenizer
+    assert zerostylo.EnglishSkeletonTokenizer is zerostylo.RustEnglishSkeletonTokenizer
+    assert zerostylo.fit_tfidf_vocab is zerostylo.fit_tfidf_vocab_rs
+    assert zerostylo.transform_tfidf_batch is zerostylo.transform_tfidf_batch_rs
+    assert zerostylo.clean_reddit_comment is zerostylo.clean_reddit_comment_rs
+    assert zerostylo.clean_reddit_en_comment is zerostylo.clean_reddit_en_comment_rs
 
 
 def test_spectrogram_shapes_and_structural_names():
-    snames = stylo_rs.spectrogram_structural_names()
+    snames = zerostylo.spectrogram_structural_names()
     assert len(snames) == 23
     assert snames[0] == "PUNCT_DOT" and snames[-1] == "WLEN_LONG"
     words = ["the", "and", "but"]
     sufs = ["ing", "tion"]
     pres = ["pre", "un"]
     n_feat = len(snames) + len(words) + len(sufs) + len(pres)
-    soft = stylo_rs.extract_spectrogram_soft_batch(
+    soft = zerostylo.extract_spectrogram_soft_batch(
         [EN_SAMPLE], words, sufs, pres, unit="sentence", n_bins=8
     )
     assert soft.shape == (1, n_feat * 8)
-    pu, lm = stylo_rs.extract_spectrogram_3scale_batch(
+    pu, lm = zerostylo.extract_spectrogram_3scale_batch(
         [EN_SAMPLE], words, sufs, pres, n_bins=8
     )
     assert pu.shape == (1, 3 * 20 * 8)

@@ -1,8 +1,8 @@
-"""stylo_rs: Fast, model-free, zero-NLP stylometry primitives in Rust."""
+"""zerostylo: Fast, model-free, zero-NLP stylometry primitives in Rust."""
 
 from __future__ import annotations
 
-from stylo_rs._stylo_rs import (
+from zerostylo._zerostylo import (
     RustEnglishSkeletonTokenizer,
     RustSkeletonTokenizer,
     ai_distill_feature_names,
@@ -48,7 +48,7 @@ from stylo_rs._stylo_rs import (
     transform_tfidf_batch_rs,
     zscore_by_corpus,
 )
-from stylo_rs.explain import (
+from zerostylo.explain import (
     FeatureContribution,
     OutlierReport,
     PairExplanation,
@@ -58,7 +58,7 @@ from stylo_rs.explain import (
     explain_outliers,
     explain_pair,
 )
-from stylo_rs.vocabs import list_vocabs, load_vocab, vocab_path
+from zerostylo.vocabs import list_vocabs, load_vocab, vocab_path
 
 # Clean public aliases (legacy *_rs and Rust* names remain exported above for backward compatibility)
 SkeletonTokenizer = RustSkeletonTokenizer

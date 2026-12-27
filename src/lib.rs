@@ -18,7 +18,7 @@ mod tfidf;
 mod vert;
 
 #[pymodule]
-fn _stylo_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _zerostylo(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Text normalization & structured-doc cleaning
     m.add_function(wrap_pyfunction!(text_norm::normalize_structured_text, m)?)?;
     m.add_function(wrap_pyfunction!(text_norm::normalize_structured_text_batch, m)?)?;

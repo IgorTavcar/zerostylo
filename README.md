@@ -1,4 +1,4 @@
-# `stylo-rs`
+# `zerostylo`
 
 Fast, **model-free**, **zero-NLP** stylometry primitives implemented in Rust (`rayon`-parallel) with Python bindings (`abi3-py310` Stable ABI, NumPy-only runtime dependency).
 
@@ -21,7 +21,7 @@ Prebuilt `abi3` wheels (Python `>= 3.10`) can be built via:
 
 ```bash
 maturin build --release
-pip install target/wheels/stylo_rs-*.whl
+pip install target/wheels/zerostylo-*.whl
 ```
 
 ## Quickstart
@@ -29,47 +29,47 @@ pip install target/wheels/stylo_rs-*.whl
 ### 1. Built-in Vocabularies
 
 ```python
-import stylo_rs
+import zerostylo
 
-print(stylo_rs.list_vocabs())
+print(zerostylo.list_vocabs())
 # ['en_fw', 'en_skeleton_1k', 'en_skeleton_8k', 'sl_invariable', 'sl_tier1', 'sl_tier2']
 
-en_fw = stylo_rs.load_vocab("en_fw")
-sl_tier2 = stylo_rs.load_vocab("sl_tier2")
+en_fw = zerostylo.load_vocab("en_fw")
+sl_tier2 = zerostylo.load_vocab("sl_tier2")
 ```
 
 ### 2. Zero-Training Authorship Attribution (`SymZ` / `CSLS` / Classical Delta)
 
 ```python
 import numpy as np
-import stylo_rs
+import zerostylo
 
 # Extract zero-parameter language-agnostic prosody (P60: mean/std/MAD over 20 channels)
-p_docs, d_docs, has_p = stylo_rs.extract_prosodic_batch(docs, lang_agnostic=True)
+p_docs, d_docs, has_p = zerostylo.extract_prosodic_batch(docs, lang_agnostic=True)
 
 # Corpus Z-score -> Würzburg Cosine Delta -> Symmetric-Z normalization
-z = stylo_rs.zscore_by_corpus(p_docs, clip=6.0)
-sim = stylo_rs.classical_similarity_matrix(z, z, metric="wurzburg_cos")
-symz = stylo_rs.symz_matrix(sim)
+z = zerostylo.zscore_by_corpus(p_docs, clip=6.0)
+sim = zerostylo.classical_similarity_matrix(z, z, metric="wurzburg_cos")
+symz = zerostylo.symz_matrix(sim)
 
 # Streaming Top-K retrieval for large pools (O(N_pool) thread-local RAM)
-top_idx, top_scores = stylo_rs.symz_topk(z[:10], z, k=20, exclude_self=True)
+top_idx, top_scores = zerostylo.symz_topk(z[:10], z, k=20, exclude_self=True)
 ```
 
 ### 3. Model-Free Explainability (Pairwise Attribution & Sentence Outliers)
 
 ```python
-import stylo_rs
+import zerostylo
 
 # Exact additive feature attribution + Conflict Score C
-p_names, _ = stylo_rs.prosody_feature_names(lang_agnostic=True)
-report = stylo_rs.explain_pair(z[0], z[1], p_names, metric="cosine", top_k=10, labels=("Doc A", "Doc B"))
+p_names, _ = zerostylo.prosody_feature_names(lang_agnostic=True)
+report = zerostylo.explain_pair(z[0], z[1], p_names, metric="cosine", top_k=10, labels=("Doc A", "Doc B"))
 print(report.to_markdown())
 
 # Pinpoint anomalous sentences directly in source text using exact Unicode char spans
-frames, spans = stylo_rs.extract_sentence_frames(doc_text, lang_agnostic=True)
-f_names = stylo_rs.prosody_frame_names(lang_agnostic=True)
-outliers = stylo_rs.explain_outliers(doc_text, frames, spans, f_names, top_k=5)
+frames, spans = zerostylo.extract_sentence_frames(doc_text, lang_agnostic=True)
+f_names = zerostylo.prosody_frame_names(lang_agnostic=True)
+outliers = zerostylo.explain_outliers(doc_text, frames, spans, f_names, top_k=5)
 print(outliers.to_markdown())
 ```
 
@@ -78,15 +78,15 @@ print(outliers.to_markdown())
 ### 4. Positional Stylometric Spectrograms
 
 ```python
-import stylo_rs
+import zerostylo
 
-struct_names = stylo_rs.spectrogram_structural_names()  # 23 built-in structural rows
+struct_names = zerostylo.spectrogram_structural_names()  # 23 built-in structural rows
 words = ["the", "and", "but", "however", "i"]
-soft = stylo_rs.extract_spectrogram_soft_batch(
+soft = zerostylo.extract_spectrogram_soft_batch(
     docs, words=words, morph_suffixes=[], morph_prefixes=[], unit="sentence", n_bins=8
 )
 # Also available: 3-scale (sentence + clause + post) spectrograms
-pu_3scale, lm_3scale = stylo_rs.extract_spectrogram_3scale_batch(docs, words, [], [], n_bins=8)
+pu_3scale, lm_3scale = zerostylo.extract_spectrogram_3scale_batch(docs, words, [], [], n_bins=8)
 ```
 
 ![Positional Stylometric Spectrograms](assets/positional_spectrogram.png)
@@ -94,18 +94,18 @@ pu_3scale, lm_3scale = stylo_rs.extract_spectrogram_3scale_batch(docs, words, []
 ### 5. Zero-Parameter AI-Detection & Structural-Rhythm Features
 
 ```python
-import stylo_rs
+import zerostylo
 
 # Normalize Markdown/RST documents before feature extraction
-clean = stylo_rs.normalize_structured_text(markdown_doc)
+clean = zerostylo.normalize_structured_text(markdown_doc)
 
 # track_a: 278d strictly language-agnostic (zero words)
 # track_b_en: 173d static English closed-class + morph skeleton
-track_a, track_b_en = stylo_rs.extract_ai_distill_batch([clean])
-a_names, b_names = stylo_rs.ai_distill_feature_names()
+track_a, track_b_en = zerostylo.extract_ai_distill_batch([clean])
+a_names, b_names = zerostylo.ai_distill_feature_names()
 
 # 30d seeded shuffle-null sequential excess features
-shuf = stylo_rs.extract_shuffle_excess_batch([clean], max_sents=200, n_shuffles=5)
+shuf = zerostylo.extract_shuffle_excess_batch([clean], max_sents=200, n_shuffles=5)
 ```
 
 ## Runnable Examples
@@ -130,7 +130,7 @@ python examples/05_spectrogram_and_plots.py
 
 ## Throughput Benchmarks
 
-![stylo-rs Local CPU Throughput Benchmark](assets/throughput_benchmark.png)
+![zerostylo Local CPU Throughput Benchmark](assets/throughput_benchmark.png)
 
 ### Reproducible Synthetic Benchmark (`examples/04_benchmark_throughput.py`)
 Measured in release mode (`32` CPU threads, `N = 2,000` short ~150-word synthetic English documents):
@@ -158,7 +158,7 @@ Measured on full multi-thousand-document research corpora:
 
 ## Research Benchmark Highlights *(Zero-NLP Features)*
 
-`stylo-rs` itself is **model-free** (it ships no trained weights). Below are verified downstream results obtained using `stylo-rs` features with either zero training or lightweight external linear/GBDT classifiers:
+`zerostylo` itself is **model-free** (it ships no trained weights). Below are verified downstream results obtained using `zerostylo` features with either zero training or lightweight external linear/GBDT classifiers:
 
 | Benchmark | Task | Feature Set | Result | Note |
 | :--- | :--- | :--- | :--- | :--- |

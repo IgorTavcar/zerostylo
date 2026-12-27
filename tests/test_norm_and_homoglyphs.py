@@ -1,16 +1,16 @@
 import numpy as np
 
-import stylo_rs
+import zerostylo
 
 
 def _make_en_tok(normalize_confusables: bool = True):
     vocab = {".": 2, ",": 18, "the": 19, "and": 20, "is": 21, "in": 22, "quick": 23}
-    return stylo_rs.EnglishSkeletonTokenizer(vocab, {}, {}, {}, 0, normalize_confusables)
+    return zerostylo.EnglishSkeletonTokenizer(vocab, {}, {}, {}, 0, normalize_confusables)
 
 
 def _make_sl_tok(normalize_confusables: bool = True):
     vocab = {".": 2, ",": 18, "je": 19, "in": 20, "v": 21, "na": 22}
-    return stylo_rs.SkeletonTokenizer(vocab, {}, {}, {}, 0, normalize_confusables)
+    return zerostylo.SkeletonTokenizer(vocab, {}, {}, {}, 0, normalize_confusables)
 
 
 def test_english_homoglyph_and_zws_normalization():
@@ -45,5 +45,5 @@ def test_slovenian_homoglyph_and_zws_normalization():
 def test_normalize_structured_text_and_batch():
     md = "---\ntitle: Demo\n---\n# Title\n\n- Alpha item\n- Beta item?\n\n```py\na = 1\n```\n\nRead [more](https://example.org) and **enjoy**."
     expected = "Title. Alpha item. Beta item? Read more and enjoy."
-    assert stylo_rs.normalize_structured_text(md) == expected
-    assert stylo_rs.normalize_structured_text_batch([md, ""]) == [expected, ""]
+    assert zerostylo.normalize_structured_text(md) == expected
+    assert zerostylo.normalize_structured_text_batch([md, ""]) == [expected, ""]

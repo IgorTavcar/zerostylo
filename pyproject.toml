@@ -3,7 +3,7 @@ requires = ["maturin>=1.7,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "stylo-rs"
+name = "zerostylo"
 version = "0.1.0"
 description = "Fast, model-free, zero-NLP stylometry primitives in Rust with Python bindings (language-agnostic + built-in EN/SL vocabularies)."
 readme = "README.md"
@@ -27,11 +27,11 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/virostatiq/stylo-rs"
-Repository = "https://github.com/virostatiq/stylo-rs"
-Issues = "https://github.com/virostatiq/stylo-rs/issues"
+Homepage = "https://github.com/virostatiq/zerostylo"
+Repository = "https://github.com/virostatiq/zerostylo"
+Issues = "https://github.com/virostatiq/zerostylo/issues"
 
 [tool.maturin]
 python-source = "python"
-module-name = "stylo_rs._stylo_rs"
+module-name = "zerostylo._zerostylo"
 features = ["extension-module"]

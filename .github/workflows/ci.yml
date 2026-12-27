@@ -37,9 +37,9 @@ jobs:
       - name: Install wheel and run pytest
         shell: bash
         run: |
-          python -m pip install --force-reinstall dist/stylo_rs-*.whl
+          python -m pip install --force-reinstall dist/zerostylo-*.whl
           pytest -v tests
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}
-          path: dist/stylo_rs-*.whl
+          path: dist/zerostylo-*.whl

@@ -15,10 +15,10 @@ This guide summarizes a deterministic, zero-dependency pipeline for extracting s
 - Built-in normalization for Markdown, RST, and noisy social text
 
 ```python
-import stylo_rs
+import zerostylo
 
-clean = stylo_rs.normalize_structured_text(raw_markdown)
-track_a, track_b = stylo_rs.extract_ai_distill_batch([clean])
+clean = zerostylo.normalize_structured_text(raw_markdown)
+track_a, track_b = zerostylo.extract_ai_distill_batch([clean])
 ```
 
 ## Notes

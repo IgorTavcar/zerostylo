@@ -1,6 +1,6 @@
 """Example 05: Generate README showcase plots (positional spectrograms, explainability, throughput).
 
-Requires optional ``matplotlib`` (not a runtime dependency of ``stylo-rs``).
+Requires optional ``matplotlib`` (not a runtime dependency of ``zerostylo``).
 """
 
 from __future__ import annotations
@@ -15,16 +15,16 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import stylo_rs
+import zerostylo
 
 DATA_DIR = Path(__file__).parent / "data"
 DEFAULT_OUT_DIR = Path(__file__).parent.parent / "assets"
 
 
 def make_spectrogram_plot(out_dir: Path) -> Path:
-    struct_names = stylo_rs.spectrogram_structural_names()
+    struct_names = zerostylo.spectrogram_structural_names()
     focus_words = ["the", "and", "but", "however", "i"]
-    soft = stylo_rs.extract_spectrogram_soft_batch(
+    soft = zerostylo.extract_spectrogram_soft_batch(
         [
             (DATA_DIR / "en_journalist_a.txt").read_text(encoding="utf-8")
             + " "
@@ -90,7 +90,7 @@ def make_spectrogram_plot(out_dir: Path) -> Path:
     cbar = fig.colorbar(im, ax=axes, shrink=0.88, pad=0.02)
     cbar.set_label("log1p(soft event rate per 100 sentences)", fontsize=9.5)
     fig.suptitle(
-        "Positional Stylometric Spectrograms Across Writing Styles (stylo-rs, Zero-NLP)",
+        "Positional Stylometric Spectrograms Across Writing Styles (zerostylo, Zero-NLP)",
         fontsize=13.5,
         fontweight="bold",
     )
@@ -110,10 +110,10 @@ def make_explainability_plot(out_dir: Path) -> Path:
         "en_conversational_b.txt",
     ]
     texts = [(DATA_DIR / n).read_text(encoding="utf-8") for n in names]
-    pros_p, _, _ = stylo_rs.extract_prosodic_batch(texts, lang_agnostic=True)
-    p_names, _ = stylo_rs.prosody_feature_names(lang_agnostic=True)
-    z = stylo_rs.zscore_by_corpus(pros_p, clip=6.0)
-    exp = stylo_rs.explain_pair(
+    pros_p, _, _ = zerostylo.extract_prosodic_batch(texts, lang_agnostic=True)
+    p_names, _ = zerostylo.prosody_feature_names(lang_agnostic=True)
+    z = zerostylo.zscore_by_corpus(pros_p, clip=6.0)
+    exp = zerostylo.explain_pair(
         z[2], z[3], p_names, metric="cosine", top_k=5, labels=("academic_a", "academic_b")
     )
 
@@ -123,15 +123,15 @@ def make_explainability_plot(out_dir: Path) -> Path:
     colors = ["#c94040" if v < 0 else "#2a8c55" for v in vals]
 
     spliced_text = (DATA_DIR / "en_spliced_doc.txt").read_text(encoding="utf-8")
-    frames, spans = stylo_rs.extract_sentence_frames(spliced_text, lang_agnostic=True)
-    f_names = stylo_rs.prosody_frame_names(lang_agnostic=True)
+    frames, spans = zerostylo.extract_sentence_frames(spliced_text, lang_agnostic=True)
+    f_names = zerostylo.prosody_frame_names(lang_agnostic=True)
     mu = frames.mean(axis=0)
     sd = frames.std(axis=0)
     active = sd > 1e-6
     zm = np.zeros_like(frames)
     zm[:, active] = (frames[:, active] - mu[active]) / sd[active]
     rms_z = np.sqrt(np.mean(zm * zm, axis=1))
-    outliers = stylo_rs.explain_outliers(
+    outliers = zerostylo.explain_outliers(
         spliced_text, frames, spans, f_names, top_k=2, z_threshold=2.0
     )
     out_idxs = {o.sentence_idx for o in outliers.outliers}
@@ -191,7 +191,7 @@ def make_explainability_plot(out_dir: Path) -> Path:
     ax2.legend(loc="lower right", frameon=False, fontsize=8.8)
 
     fig.suptitle(
-        "Model-Free Explainability in stylo-rs (Zero LLM, Zero Training)",
+        "Model-Free Explainability in zerostylo (Zero LLM, Zero Training)",
         fontsize=13.5,
         fontweight="bold",
     )
@@ -214,9 +214,9 @@ def make_benchmark_plot(out_dir: Path, n_docs: int = 2000) -> Path:
     docs = [base_docs[i % len(base_docs)] for i in range(n_docs)]
     md_doc = (DATA_DIR / "en_tech_markdown_a.md").read_text(encoding="utf-8")
     md_docs = [md_doc] * n_docs
-    en_fw = stylo_rs.load_vocab("en_fw")
+    en_fw = zerostylo.load_vocab("en_fw")
     vocab = {".": 2, ",": 18, **{w: 19 + i for i, w in enumerate(en_fw)}}
-    tok = stylo_rs.EnglishSkeletonTokenizer(vocab, {}, {}, {}, 0)
+    tok = zerostylo.EnglishSkeletonTokenizer(vocab, {}, {}, {}, 0)
 
     def run(fn) -> float:
         fn()
@@ -226,12 +226,12 @@ def make_benchmark_plot(out_dir: Path, n_docs: int = 2000) -> Path:
 
     entries = sorted(
         [
-            ("Shuffle excess (5× null, 30d)", run(lambda: stylo_rs.extract_shuffle_excess_batch(docs, 200, 5))),
-            ("AI-distill primitives (451d)", run(lambda: stylo_rs.extract_ai_distill_batch(docs))),
-            ("3-scale spectrogram (EN)", run(lambda: stylo_rs.extract_spectrogram_3scale_batch(docs, en_fw[:40], [], []))),
-            ("Prosody batch (lang-agnostic)", run(lambda: stylo_rs.extract_prosodic_batch(docs, lang_agnostic=True))),
+            ("Shuffle excess (5× null, 30d)", run(lambda: zerostylo.extract_shuffle_excess_batch(docs, 200, 5))),
+            ("AI-distill primitives (451d)", run(lambda: zerostylo.extract_ai_distill_batch(docs))),
+            ("3-scale spectrogram (EN)", run(lambda: zerostylo.extract_spectrogram_3scale_batch(docs, en_fw[:40], [], []))),
+            ("Prosody batch (lang-agnostic)", run(lambda: zerostylo.extract_prosodic_batch(docs, lang_agnostic=True))),
             ("EnglishSkeletonTokenizer", run(lambda: tok.encode_batch(docs))),
-            ("Markdown/RST normalizer", run(lambda: stylo_rs.normalize_structured_text_batch(md_docs))),
+            ("Markdown/RST normalizer", run(lambda: zerostylo.normalize_structured_text_batch(md_docs))),
         ],
         key=lambda e: e[1],
     )
@@ -246,7 +246,7 @@ def make_benchmark_plot(out_dir: Path, n_docs: int = 2000) -> Path:
     ax.set_yticklabels(labels, fontsize=9.8)
     ax.set_xlabel("Throughput (docs/second, log scale)", fontsize=9.8)
     ax.set_title(
-        f"stylo-rs Local CPU Throughput (rayon release, {os.cpu_count()} threads, N={n_docs:,} docs)",
+        f"zerostylo Local CPU Throughput (rayon release, {os.cpu_count()} threads, N={n_docs:,} docs)",
         fontsize=11.5,
         fontweight="bold",
         pad=10,
@@ -266,7 +266,7 @@ def make_benchmark_plot(out_dir: Path, n_docs: int = 2000) -> Path:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate README showcase plots for stylo-rs.")
+    parser = argparse.ArgumentParser(description="Generate README showcase plots for zerostylo.")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--quick", action="store_true")
     args = parser.parse_args()

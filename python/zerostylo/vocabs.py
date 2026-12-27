@@ -25,7 +25,7 @@ def vocab_path(name: str) -> Path:
     if name not in _VOCAB_FILES:
         avail = ", ".join(list_vocabs())
         raise KeyError(f"Unknown vocabulary {name!r}. Available: {avail}")
-    ref = files("stylo_rs.data").joinpath(_VOCAB_FILES[name])
+    ref = files("zerostylo.data").joinpath(_VOCAB_FILES[name])
     with as_file(ref) as p:
         return Path(p)
 
@@ -38,7 +38,7 @@ def load_vocab(name: str) -> list[str]:
     if name not in _VOCAB_FILES:
         avail = ", ".join(list_vocabs())
         raise KeyError(f"Unknown vocabulary {name!r}. Available: {avail}")
-    text = files("stylo_rs.data").joinpath(_VOCAB_FILES[name]).read_text(encoding="utf-8")
+    text = files("zerostylo.data").joinpath(_VOCAB_FILES[name]).read_text(encoding="utf-8")
     return [
         line.strip()
         for line in text.splitlines()
