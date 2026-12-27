@@ -70,7 +70,11 @@ def parse_vert_batch(raws: Sequence[str]) -> list[str]: ...
 def compute_mattr(words: Sequence[str], window: int = 100) -> float: ...
 def compute_cadence_stats(text: str) -> dict[str, float]: ...
 def extract_fixed_vocab_counts(
-    texts: Sequence[str], vocab: dict[str, int], ngram_range: tuple[int, int], analyzer: str
+    texts: Sequence[str],
+    vocab: dict[str, int],
+    ngram_min: int = 3,
+    ngram_max: int = 5,
+    mode: str = "char",
 ) -> NDArray[np.float32]: ...
 
 def extract_ai_distill_batch(
@@ -133,7 +137,7 @@ def general_impostors_matrix(
     q: NDArray[np.float32],
     p: NDArray[np.float32],
     impostors: NDArray[np.float32],
-    metric: str = "wurzburg",
+    metric: str = "wurzburg_cos",
     n_iter: int = 100,
     sub_frac: float = 0.5,
     seed: int = 42,

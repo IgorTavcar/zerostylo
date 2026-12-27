@@ -603,7 +603,7 @@ fn clean_single_comment(
         return (String::new(), 2);
     }
 
-    // Step 4: H63 SL-only filter.
+    // Step 4: Slovenian lexical language-purity filter.
     if sl_only && !is_slovenian_lexical(&cleaned, sets) {
         return (String::new(), 3);
     }

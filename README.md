@@ -44,12 +44,12 @@ sl_tier2 = stylo_rs.load_vocab("sl_tier2")
 import numpy as np
 import stylo_rs
 
-# Extract zero-parameter language-agnostic prosody (P60 + dyn60)
+# Extract zero-parameter language-agnostic prosody (P60: mean/std/MAD over 20 channels)
 p_docs, d_docs, has_p = stylo_rs.extract_prosodic_batch(docs, lang_agnostic=True)
 
-# Corpus Z-score + classical similarity + symmetric Z normalization
+# Corpus Z-score -> Würzburg Cosine Delta -> Symmetric-Z normalization
 z = stylo_rs.zscore_by_corpus(p_docs, clip=6.0)
-sim = stylo_rs.classical_similarity_matrix(z, z, metric="wurzburg")
+sim = stylo_rs.classical_similarity_matrix(z, z, metric="wurzburg_cos")
 symz = stylo_rs.symz_matrix(sim)
 
 # Streaming Top-K retrieval for large pools (O(N_pool) thread-local RAM)
@@ -66,7 +66,7 @@ p_names, _ = stylo_rs.prosody_feature_names(lang_agnostic=True)
 report = stylo_rs.explain_pair(z[0], z[1], p_names, metric="cosine", top_k=10, labels=("Doc A", "Doc B"))
 print(report.to_markdown())
 
-# Pinpoint anomalous sentences directly in source text using Unicode char spans
+# Pinpoint anomalous sentences directly in source text using exact Unicode char spans
 frames, spans = stylo_rs.extract_sentence_frames(doc_text, lang_agnostic=True)
 f_names = stylo_rs.prosody_frame_names(lang_agnostic=True)
 outliers = stylo_rs.explain_outliers(doc_text, frames, spans, f_names, top_k=5)
@@ -90,7 +90,63 @@ a_names, b_names = stylo_rs.ai_distill_feature_names()
 shuf = stylo_rs.extract_shuffle_excess_batch([clean], max_sents=200, n_shuffles=5)
 ```
 
-## Module Overview
+## Runnable Examples
+
+Self-contained scripts using synthetic English & Slovenian samples in `examples/data/` (zero external data or NLP dependencies):
+
+| Script | Demonstrates |
+| :--- | :--- |
+| `examples/01_authorship_attribution.py` | Zero-training authorship matching (`en_fw` + `P60` + `wurzburg_cos` + `SymZ`, `6/6` top-1) |
+| `examples/02_explainability_and_outliers.py` | `explain_pair`, Conflict Score `C`, English splice detection & Slovenian Unicode spans |
+| `examples/03_ai_features_and_normalization.py` | `normalize_structured_text`, `track_a`/`track_b_en`/`shuffle_excess`, homoglyph + ZWS defense |
+| `examples/04_benchmark_throughput.py` | Reproducible local CPU throughput benchmark (`--quick` for CI) |
+
+```bash
+python examples/01_authorship_attribution.py
+python examples/02_explainability_and_outliers.py
+python examples/03_ai_features_and_normalization.py
+python examples/04_benchmark_throughput.py
+```
+
+## Throughput Benchmarks
+
+### Reproducible Synthetic Benchmark (`examples/04_benchmark_throughput.py`)
+Measured in release mode (`32` CPU threads, `N = 2,000` short ~150-word synthetic English documents):
+
+| Operation | Docs | Time (s) | Throughput |
+| :--- | ---: | ---: | ---: |
+| `normalize_structured_text_batch` | 2,000 | 0.0017 | **1,182,655 docs/s** |
+| `EnglishSkeletonTokenizer.encode_batch` | 2,000 | 0.0029 | **697,596 docs/s** |
+| `extract_prosodic_batch (lang_agnostic)` | 2,000 | 0.0033 | **613,605 docs/s** |
+| `extract_ai_distill_batch` | 2,000 | 0.0226 | **88,596 docs/s** |
+| `extract_shuffle_excess_batch (5×)` | 2,000 | 0.0236 | **84,641 docs/s** |
+| `symz_topk (500 × 5,000 × 256d, k=20)` | 500 q | 0.0521 | **9,588 q/s** |
+
+### Real-Corpus Speedups (vs. Pure Python)
+Measured on full multi-thousand-document research corpora:
+
+| Operation | Throughput | Speedup vs. Python |
+| :--- | :---: | :---: |
+| `SkeletonTokenizer.encode_batch_chunks` (theses) | `703 MB/s` | `71.6×` |
+| `extract_prosodic_batch` (`32,986` docs) | `16,270 docs/s` | `67.8×` |
+| `extract_ai_distill_batch` (`6,194` RAID docs) | `41,014 docs/s` | `~93×` |
+| `extract_shuffle_excess_batch` (`6,194` RAID docs, `5×`) | `39,915 docs/s` | `~70×` |
+| `clean_reddit_comments_batch` (`243,989` rows) | `292,782 rows/s` | — |
+| `extract_gender_v2_batch` (`200` docs) | — | `76.9×` |
+
+## Research Benchmark Highlights *(Zero-NLP Features)*
+
+`stylo-rs` itself is **model-free** (it ships no trained weights). Below are verified downstream results obtained using `stylo-rs` features with either zero training or lightweight external linear/GBDT classifiers:
+
+| Benchmark | Task | Feature Set | Result | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cross-register Conflict `C`** | True vs. false pair consensus | `compute_conflict_score` | **`0.9006` ROC-AUC** | Zero training (`328` cross-register pairs) |
+| **RAID** (EN, 11 LLMs, 8 attacks) | AI detection (`LOMO` / `LORO` / `Atk`) | `track_a + track_b_en + shuffle_excess` + external `LightGBM` | **`0.9902` / `0.8942` / `0.9762`** | `paraphrase 0.973`, zero neural weights |
+| **EditLens ICLR** (EN, 2025 LLMs) | Human vs. AI / Edit detection | `track_a + track_b_en + shuffle_excess` + external `LightGBM` | **`0.9928` / `0.8976`** | `llama` OOD `0.9304 / 0.8844` |
+| **SloLitAA** (SL literary, 20 authors) | Authorship (`LOBO` / Work F1) | `fw_rate` (`0M` neural) + external `LinearSVC` | **`0.9608` / `1.0000`** | Zero literary training |
+| **siParl 4.0** (SL parliament, 1990–2022) | Speaker-disjoint Age & Ideology | `fw_rate` + external linear probe | **Age `r=0.644` / Ideo `0.840` AUC** | `2017–2020` window (beats TF-IDF on Age) |
+
+## API Overview
 
 | Area | Exports |
 | :--- | :--- |
@@ -108,20 +164,6 @@ shuf = stylo_rs.extract_shuffle_excess_batch([clean], max_sents=200, n_shuffles=
 | Explainability | `compute_conflict_score`, `describe_feature`, `explain_pair`, `explain_outliers` |
 
 Legacy `Rust*` and `*_rs` names remain exported at top level for backward compatibility.
-
-## Verified Throughput Benchmarks
-
-Measured with `rayon` release builds on commodity desktop CPU:
-
-| Operation | Throughput | Speedup vs. Python |
-| :--- | :---: | :---: |
-| `SkeletonTokenizer.encode_batch_chunks` | `703 MB/s` | `71.6×` |
-| `extract_prosodic_batch` | `16,270 docs/s` | `67.8×` |
-| `extract_ai_distill_batch` | `41,014 docs/s` | `~93×` |
-| `extract_shuffle_excess_batch` (`5×` shuffles) | `39,915 docs/s` | `~70×` |
-| `clean_reddit_comments_batch` | `292,782 rows/s` | — |
-| `extract_gender_v2_batch` | — | `76.9×` |
-| `symz_topk` (`1,000 × 10,000 × 256d`) | `0.198 s` | Streaming `O(N_pool)` RAM |
 
 ## Development & Testing
 

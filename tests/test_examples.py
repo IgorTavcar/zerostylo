@@ -1,0 +1,43 @@
+import subprocess
+import sys
+from pathlib import Path
+
+EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
+
+
+def _run_example(script_name: str, *extra_args: str) -> str:
+    proc = subprocess.run(
+        [sys.executable, str(EXAMPLES_DIR / script_name), *extra_args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout
+
+
+def test_example_01_authorship_attribution():
+    out = _run_example("01_authorship_attribution.py")
+    assert "Top-1 Accuracy: 6/6" in out
+
+
+def test_example_02_explainability_and_outliers():
+    out = _run_example("02_explainability_and_outliers.py")
+    assert "Pair Explanation: academic_a vs. academic_b" in out
+    assert "Conflict C:" in out
+    assert "seriously?!" in out or "crazy mess" in out
+    assert "Slovenian essay" in out
+
+
+def test_example_03_ai_features_and_normalization():
+    out = _run_example("03_ai_features_and_normalization.py")
+    assert "track_a shape: (3, 278)" in out
+    assert "track_b_en shape: (3, 173)" in out
+    assert "shuffle_excess shape: (3, 30)" in out
+    assert "normalize_confusables=True  exact match: True" in out
+    assert "normalize_confusables=False exact match: False" in out
+
+
+def test_example_04_benchmark_quick():
+    out = _run_example("04_benchmark_throughput.py", "--quick")
+    assert "extract_ai_distill_batch" in out
+    assert "symz_topk" in out
