@@ -62,3 +62,15 @@ def test_example_06_corpus_index():
     assert "Workflow A: One-to-Many Query" in out
     assert "Workflow B: Many-to-Many Alias Cross-Check" in out
     assert "Mutual-#1 pairs found: 3" in out
+
+
+def test_example_07_windowed_ai_annotation(tmp_path: Path):
+    import pytest
+
+    out = _run_example("07_windowed_ai_annotation.py")
+    assert "[FLAGGED" in out
+    assert "[NORMAL" in out
+    pytest.importorskip("matplotlib")
+    plot_file = tmp_path / "windowed_ai_annotation.png"
+    _run_example("07_windowed_ai_annotation.py", "--plot", str(plot_file))
+    assert plot_file.exists() and plot_file.stat().st_size > 10_000

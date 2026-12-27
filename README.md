@@ -108,6 +108,10 @@ a_names, b_names = zerostylo.ai_distill_feature_names()
 shuf = zerostylo.extract_shuffle_excess_batch([clean], max_sents=200, n_shuffles=5)
 ```
 
+For document-level splice / AI-regularity highlighting, [`examples/07_windowed_ai_annotation.py`](examples/07_windowed_ai_annotation.py) slides a 5-sentence window over exact Unicode spans and combines medoid style-shift with `481d` model-free regularity cues (and shows the 1-line hook to plug in an external `LightGBM` / `LogisticRegression` classifier):
+
+![Windowed AI-Regularity & Document Annotation](assets/windowed_ai_annotation.png)
+
 ## Runnable Examples
 
 Self-contained scripts using synthetic English & Slovenian samples in `examples/data/` (zero external data or NLP dependencies):
@@ -120,6 +124,7 @@ Self-contained scripts using synthetic English & Slovenian samples in `examples/
 | `examples/04_benchmark_throughput.py` | Reproducible local CPU throughput benchmark (`--quick` for CI) |
 | `examples/05_spectrogram_and_plots.py` | Regenerates all README showcase PNGs in `assets/` (optional `matplotlib`) |
 | `examples/06_corpus_index_and_crosscheck.py` | `CorpusIndex` persistence, one-to-many search & Mutual-#1 alias cross-check |
+| `examples/07_windowed_ai_annotation.py` | Windowed AI-regularity & style-shift scan with final annotated document output (`--plot` optional) |
 
 ```bash
 python examples/01_authorship_attribution.py
@@ -128,6 +133,7 @@ python examples/03_ai_features_and_normalization.py
 python examples/04_benchmark_throughput.py
 python examples/05_spectrogram_and_plots.py
 python examples/06_corpus_index_and_crosscheck.py
+python examples/07_windowed_ai_annotation.py --plot assets/windowed_ai_annotation.png
 ```
 
 ## Multi-Author Indexing & Cross-Checking (`CorpusIndex`)
