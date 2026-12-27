@@ -30,6 +30,7 @@ from stylo_rs._stylo_rs import (
     extract_shuffle_excess_batch,
     extract_spectrogram_3scale_batch,
     extract_spectrogram_soft_batch,
+    spectrogram_structural_names,
     fit_standard_scaler_rs,
     fit_tfidf_vocab_rs,
     general_impostors_matrix,
@@ -106,6 +107,7 @@ __all__ = [
     "dense_stat_names",
     "extract_spectrogram_soft_batch",
     "extract_spectrogram_3scale_batch",
+    "spectrogram_structural_names",
     # TF-IDF (clean + legacy aliases)
     "fit_tfidf_vocab",
     "transform_tfidf_batch",

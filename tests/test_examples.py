@@ -41,3 +41,17 @@ def test_example_04_benchmark_quick():
     out = _run_example("04_benchmark_throughput.py", "--quick")
     assert "extract_ai_distill_batch" in out
     assert "symz_topk" in out
+
+
+def test_example_05_plots_quick(tmp_path: Path):
+    import pytest
+
+    pytest.importorskip("matplotlib")
+    _run_example("05_spectrogram_and_plots.py", "--quick", "--out-dir", str(tmp_path))
+    for name in (
+        "positional_spectrogram.png",
+        "explainability_pair_and_outliers.png",
+        "throughput_benchmark.png",
+    ):
+        assert (tmp_path / name).exists()
+        assert (tmp_path / name).stat().st_size > 10_000

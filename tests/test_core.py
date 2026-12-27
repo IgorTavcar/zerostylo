@@ -77,3 +77,22 @@ def test_backward_compat_aliases():
     assert stylo_rs.transform_tfidf_batch is stylo_rs.transform_tfidf_batch_rs
     assert stylo_rs.clean_reddit_comment is stylo_rs.clean_reddit_comment_rs
     assert stylo_rs.clean_reddit_en_comment is stylo_rs.clean_reddit_en_comment_rs
+
+
+def test_spectrogram_shapes_and_structural_names():
+    snames = stylo_rs.spectrogram_structural_names()
+    assert len(snames) == 23
+    assert snames[0] == "PUNCT_DOT" and snames[-1] == "WLEN_LONG"
+    words = ["the", "and", "but"]
+    sufs = ["ing", "tion"]
+    pres = ["pre", "un"]
+    n_feat = len(snames) + len(words) + len(sufs) + len(pres)
+    soft = stylo_rs.extract_spectrogram_soft_batch(
+        [EN_SAMPLE], words, sufs, pres, unit="sentence", n_bins=8
+    )
+    assert soft.shape == (1, n_feat * 8)
+    pu, lm = stylo_rs.extract_spectrogram_3scale_batch(
+        [EN_SAMPLE], words, sufs, pres, n_bins=8
+    )
+    assert pu.shape == (1, 3 * 20 * 8)
+    assert lm.shape == (1, 3 * (n_feat - 20) * 8)

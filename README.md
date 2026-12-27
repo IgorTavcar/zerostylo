@@ -73,7 +73,25 @@ outliers = stylo_rs.explain_outliers(doc_text, frames, spans, f_names, top_k=5)
 print(outliers.to_markdown())
 ```
 
-### 4. Zero-Parameter AI-Detection & Structural-Rhythm Features
+![Model-Free Explainability and Sentence Outliers](assets/explainability_pair_and_outliers.png)
+
+### 4. Positional Stylometric Spectrograms
+
+```python
+import stylo_rs
+
+struct_names = stylo_rs.spectrogram_structural_names()  # 23 built-in structural rows
+words = ["the", "and", "but", "however", "i"]
+soft = stylo_rs.extract_spectrogram_soft_batch(
+    docs, words=words, morph_suffixes=[], morph_prefixes=[], unit="sentence", n_bins=8
+)
+# Also available: 3-scale (sentence + clause + post) spectrograms
+pu_3scale, lm_3scale = stylo_rs.extract_spectrogram_3scale_batch(docs, words, [], [], n_bins=8)
+```
+
+![Positional Stylometric Spectrograms](assets/positional_spectrogram.png)
+
+### 5. Zero-Parameter AI-Detection & Structural-Rhythm Features
 
 ```python
 import stylo_rs
@@ -100,15 +118,19 @@ Self-contained scripts using synthetic English & Slovenian samples in `examples/
 | `examples/02_explainability_and_outliers.py` | `explain_pair`, Conflict Score `C`, English splice detection & Slovenian Unicode spans |
 | `examples/03_ai_features_and_normalization.py` | `normalize_structured_text`, `track_a`/`track_b_en`/`shuffle_excess`, homoglyph + ZWS defense |
 | `examples/04_benchmark_throughput.py` | Reproducible local CPU throughput benchmark (`--quick` for CI) |
+| `examples/05_spectrogram_and_plots.py` | Regenerates all README showcase PNGs in `assets/` (optional `matplotlib`) |
 
 ```bash
 python examples/01_authorship_attribution.py
 python examples/02_explainability_and_outliers.py
 python examples/03_ai_features_and_normalization.py
 python examples/04_benchmark_throughput.py
+python examples/05_spectrogram_and_plots.py
 ```
 
 ## Throughput Benchmarks
+
+![stylo-rs Local CPU Throughput Benchmark](assets/throughput_benchmark.png)
 
 ### Reproducible Synthetic Benchmark (`examples/04_benchmark_throughput.py`)
 Measured in release mode (`32` CPU threads, `N = 2,000` short ~150-word synthetic English documents):

@@ -77,6 +77,7 @@ fn _stylo_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(features_v2::dense_stat_names, m)?)?;
     m.add_function(wrap_pyfunction!(spectrogram::extract_spectrogram_soft_batch, m)?)?;
     m.add_function(wrap_pyfunction!(spectrogram::extract_spectrogram_3scale_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(spectrogram::spectrogram_structural_names, m)?)?;
     m.add_function(wrap_pyfunction!(tfidf::fit_tfidf_vocab_rs, m)?)?;
     m.add_function(wrap_pyfunction!(tfidf::transform_tfidf_batch_rs, m)?)?;
     m.add_function(wrap_pyfunction!(tfidf::fit_standard_scaler_rs, m)?)?;

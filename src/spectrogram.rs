@@ -33,6 +33,41 @@ const I_WLEN_LONG: usize = 22;
 const N_STRUCT: usize = 23;
 const N_PUNCT: usize = 20;
 
+pub const STRUCTURAL_FEATURE_NAMES: [&str; N_STRUCT] = [
+    "PUNCT_DOT",
+    "PUNCT_ELLIPSIS",
+    "PUNCT_COMMA",
+    "PUNCT_EXCL",
+    "PUNCT_EXCL_MULTI",
+    "PUNCT_QUEST",
+    "PUNCT_QUEST_MULTI",
+    "PUNCT_INTERROBANG",
+    "PUNCT_COLON",
+    "PUNCT_SEMICOLON",
+    "PUNCT_DASH",
+    "PUNCT_LPAREN",
+    "PUNCT_RPAREN",
+    "PUNCT_QUOTE",
+    "TWEET_NL",
+    "TWEET_NL_MULTI",
+    "TOK_ALLCAPS",
+    "TOK_INITCAP",
+    "TOK_DIGIT",
+    "TOK_EMOJI",
+    "WLEN_SHORT",
+    "WLEN_MED",
+    "WLEN_LONG",
+];
+
+/// Return the 23 ordered structural feature names leading every spectrogram matrix.
+#[pyfunction]
+pub fn spectrogram_structural_names() -> Vec<String> {
+    STRUCTURAL_FEATURE_NAMES
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
+}
+
 fn is_sl_en_alpha(c: char) -> bool {
     c.is_ascii_alphabetic()
         || matches!(c, 'Č' | 'č' | 'Š' | 'š' | 'Ž' | 'ž' | 'Ć' | 'ć' | 'Đ' | 'đ')
@@ -524,4 +559,14 @@ pub fn extract_spectrogram_3scale_batch<'py>(
         }
     }
     Ok((pu_arr, lm_arr))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_spectrogram_structural_names_len() {
+        assert_eq!(spectrogram_structural_names().len(), N_STRUCT);
+    }
 }
